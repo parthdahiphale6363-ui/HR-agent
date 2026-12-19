@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--water:#cde2df;--water2:#b4d3d0;--ink:#0f3a40;--soft:#4b6d70;--foam:#f2f8f6;--teal:#1d7777;--lotus:#c43c68;--amber:#b9821a;--line:rgba(15,58,64,.18)}
+:root{--water:#cde2df;--water2:#b4d3d0;--ink:#0f3a40;--soft:#4b6d70;--foam:#f2f8f6;--teal:#1d7777;--lotus:#c43c68;--amber:#946308;--line:rgba(15,58,64,.18)}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.55 Figtree,system-ui,sans-serif;color:var(--ink);background:radial-gradient(1200px 700px at 20% -10%,#e3f0ee,transparent),linear-gradient(180deg,var(--water),var(--water2));min-height:100vh}
 #pond{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
@@ -55,11 +55,11 @@ textarea:focus,button:focus-visible,input:focus-visible,select:focus-visible{out
 .cand summary::-webkit-details-marker{display:none}
 .ring{--p:0;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font:800 19px 'Bricolage Grotesque';background:conic-gradient(var(--c) calc(var(--p)*1%),var(--line) 0)}
 .ring span{width:46px;height:46px;border-radius:50%;background:var(--foam);display:grid;place-items:center}
-.strong{--c:var(--teal)}.maybe{--c:var(--amber)}.pass{--c:#a07c88}
+.strong{--c:var(--teal)}.maybe{--c:var(--amber)}.pass{--c:#7c5664}
 .name{font:600 17px 'Bricolage Grotesque'}.meta{color:var(--soft);font-size:13.5px}
 .tag{font-size:12.5px;padding:3px 10px;border-radius:999px;background:var(--c);color:#fff;font-weight:600}
 .body{padding:0 16px 16px 94px;animation:drop .35s}
-.body p{margin:0 0 10px}.body h4{margin:12px 0 4px;font-size:13px;color:var(--soft);font-weight:600}
+.body p{margin:0 0 10px;max-width:72ch}.body h4{margin:12px 0 4px;font-size:13px;color:var(--soft);font-weight:600}
 .pill{display:inline-block;margin:0 5px 5px 0;padding:2px 10px;border-radius:8px;font-size:13px}
 .ok{background:rgba(29,119,119,.14)}.no{background:rgba(196,60,104,.13)}.fl{background:rgba(185,130,26,.18)}
 .vbadge{display:inline-flex;align-items:center;gap:4px;font-size:12px;padding:2px 8px;border-radius:999px;font-weight:600;margin-left:6px}
@@ -88,6 +88,7 @@ textarea:focus,button:focus-visible,input:focus-visible,select:focus-visible{out
 @keyframes grow{from{transform:scaleX(0)}}
 .hide{display:none}
 @media(max-width:900px){main{grid-template-columns:1fr}aside{position:static}.body{padding-left:16px}}
+@media(max-width:640px){.cmp-grid{grid-template-columns:1fr}.rubric-row{grid-template-columns:1fr 48px 82px 24px}.plat{grid-template-columns:96px 1fr 40px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -128,7 +129,7 @@ textarea:focus,button:focus-visible,input:focus-visible,select:focus-visible{out
   <section class="panel hide" id="trailBox">
     <h2>How it decided</h2>
     <div class="bar"><i id="prog"></i></div>
-    <ol id="trail"></ol>
+    <ol id="trail" aria-live="polite"></ol>
   </section>
 </aside>
 
@@ -171,7 +172,7 @@ textarea:focus,button:focus-visible,input:focus-visible,select:focus-visible{out
 /* ---------- pond ripples ---------- */
 const cv=document.getElementById('pond'),cx=cv.getContext('2d');let W,H,rip=[];
 const fit=()=>{W=cv.width=innerWidth*devicePixelRatio;H=cv.height=innerHeight*devicePixelRatio};fit();addEventListener('resize',fit);
-function ripple(x,y,s=1){rip.push({x:x*devicePixelRatio,y:y*devicePixelRatio,t:0,max:(140+Math.random()*90)*s*devicePixelRatio})}
+function ripple(x,y,s=1){if(rip.length>=24)rip.shift();rip.push({x:x*devicePixelRatio,y:y*devicePixelRatio,t:0,max:(140+Math.random()*90)*s*devicePixelRatio})}
 let last=0;
 addEventListener('pointermove',e=>{const n=performance.now();if(n-last>140){last=n;ripple(e.clientX,e.clientY,.45)}});
 addEventListener('pointerdown',e=>ripple(e.clientX,e.clientY,1.4));
@@ -242,9 +243,10 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
 const showTab=n=>document.querySelector(`[data-t=${n}]`).click();
 
 /* ---------- screening ---------- */
+let lastStepRip=0;
 function step(s){const li=document.createElement('li');li.innerHTML=`<b>${esc(s.title)}</b><span>${esc(s.detail)}</span>`;
   $('#trail').prepend(li);if(s.progress!=null)$('#prog').style.width=s.progress*100+'%';
-  const r=li.getBoundingClientRect();ripple(r.left,r.top+10,.7)}
+  const n=performance.now();if(n-lastStepRip>180){lastStepRip=n;const r=li.getBoundingClientRect();ripple(r.left,r.top+10,.7)}}
 $('#go').onclick=async()=>{
   const jd=$('#jd').value.trim();if(!jd||!files.length)return alert('Add a job description and at least one resume.');
   cands=[];render();showTab('short');$('#trail').innerHTML='';$('#prog').style.width='0';$('#trailBox').classList.remove('hide');$('#go').disabled=true;
