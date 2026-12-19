@@ -31,6 +31,9 @@ CACHE_DB_PATH = os.getenv("MILLPOND_DB", "millpond.db")
 
 
 def _connect() -> sqlite3.Connection:
+    parent = os.path.dirname(CACHE_DB_PATH)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
     conn = sqlite3.connect(CACHE_DB_PATH, timeout=10.0)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=10000")

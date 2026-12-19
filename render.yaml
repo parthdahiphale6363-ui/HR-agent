@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: millpond-hr-agent
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.11"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_STRONG_MODEL
+        value: openai/gpt-oss-120b
+      - key: GROQ_FAST_MODEL
+        value: openai/gpt-oss-20b
+      - key: GROQ_SECONDARY_MODEL
+        value: qwen/qwen3.8-27b
+      - key: GEMINI_FALLBACK_MODEL
+        value: gemini-2.0-flash
+      - key: MILLPOND_DB
+        value: /tmp/millpond.db

@@ -1,0 +1,152 @@
+1
+00:00:00,100 --> 00:00:03,596
+Hello everyone I'm Parth Dahiphale a second-year Computer
+
+2
+00:00:03,608 --> 00:00:07,165
+Science and Engineering student specializing in Artificial Intelligence
+
+3
+00:00:07,177 --> 00:00:10,987
+at Vishwakarma Institute of Technology Pune Today I'm
+
+4
+00:00:11,000 --> 00:00:12,334
+excited to present Millpond
+
+5
+00:00:12,772 --> 00:00:15,152
+Hiring teams get flooded with hundreds of resumes
+
+6
+00:00:15,164 --> 00:00:17,219
+and spend hours hunting for the few candidates
+
+7
+00:00:17,231 --> 00:00:20,727
+worth talking to Meet Millpond an AI-powered HR
+
+8
+00:00:20,739 --> 00:00:22,986
+agent that reads every resume against your role
+
+9
+00:00:23,287 --> 00:00:25,787
+and shows the exact line behind every score
+
+10
+00:00:26,236 --> 00:00:29,181
+Under the hood Millpond runs a transparent five-stage
+
+11
+00:00:29,193 --> 00:00:32,196
+LangGraph pipeline Every resume is stripped of test
+
+12
+00:00:32,208 --> 00:00:35,465
+hints and personal details scored against anchored zero-to-ten
+
+13
+00:00:35,477 --> 00:00:38,578
+criteria and checked in Python so invented quotes
+
+14
+00:00:38,590 --> 00:00:39,708
+are dropped automatically
+
+15
+00:00:40,156 --> 00:00:42,692
+Recruiters stay in control with a simple four-step
+
+16
+00:00:42,704 --> 00:00:46,260
+workflow Paste your job description adjust must-have toggles
+
+17
+00:00:46,272 --> 00:00:48,183
+and rubric weights that sum to one hundred
+
+18
+00:00:48,483 --> 00:00:52,918
+and bulk-upload PDF DOCX TXT or ZIP files
+
+19
+00:00:53,135 --> 00:00:55,394
+including multi-resume PDF packets
+
+20
+00:00:55,828 --> 00:00:57,775
+Let's run the live demo with twelve tricky
+
+21
+00:00:57,787 --> 00:01:01,092
+resumes including a keyword stuffer a career switcher
+
+22
+00:01:01,393 --> 00:01:04,350
+a scanned PDF a duplicate submission and a
+
+23
+00:01:04,362 --> 00:01:07,773
+prompt-injection attempt Millpond flags every edge case and
+
+24
+00:01:07,785 --> 00:01:09,588
+never lets an injection inflate a score
+
+25
+00:01:10,036 --> 00:01:12,368
+Click any candidate to inspect the full rubric
+
+26
+00:01:12,380 --> 00:01:15,190
+breakdown Every score is backed by a verified
+
+27
+00:01:15,202 --> 00:01:17,907
+quote pulled directly from the resume plus gaps
+
+28
+00:01:18,183 --> 00:01:21,837
+tailored interview questions one-click outreach drafts and shortlist
+
+29
+00:01:21,849 --> 00:01:23,448
+notes persisted in SQLite
+
+30
+00:01:23,884 --> 00:01:27,009
+Toggle Anonymised View to mask names emails and
+
+31
+00:01:27,021 --> 00:01:30,783
+locations during review and anonymised CSV and PDF
+
+32
+00:01:30,795 --> 00:01:34,543
+exports scrub cross-candidate names automatically Select any two
+
+33
+00:01:34,555 --> 00:01:36,779
+candidates to compare them side by side by
+
+34
+00:01:36,791 --> 00:01:37,464
+criterion
+
+35
+00:01:37,924 --> 00:01:41,638
+Finally generate a ready-to-publish inclusive job posting scored
+
+36
+00:01:41,650 --> 00:01:44,318
+against your rubric with tailored blurbs for Instahyre
+
+37
+00:01:44,607 --> 00:01:49,509
+LinkedIn Wellfound and Naukri Millpond calm explainable hiring
+
+38
+00:01:49,545 --> 00:01:50,290
+built end to end
+
