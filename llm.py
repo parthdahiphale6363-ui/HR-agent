@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import sqlite3
 from typing import Any, Awaitable, Callable, Optional, Type
 
@@ -143,15 +144,22 @@ def _is_rate_limit_error(exc: Exception) -> bool:
     return "429" in msg or "rate limit" in msg or "rate_limit" in msg or "quota" in msg or "too many requests" in msg
 
 
+def _parse_retry_seconds(exc: Exception) -> Optional[int]:
+    m = re.search(r"try again in\s+(\d+(?:\.\d+)?)\s*s", str(exc), flags=re.IGNORECASE)
+    if m:
+        return max(2, min(35, int(float(m.group(1)) + 1.5)))
+    return None
+
+
 async def invoke_with_retry(
     chain: Any,
     payload: dict,
     on_wait: Optional[Callable[[int, int], Awaitable[None]]] = None,
-    max_attempts: int = 4,
+    max_attempts: int = 6,
 ) -> BaseModel:
     """
     Invoke a structured chain under the global concurrency semaphore with
-    exponential backoff on 429s and a retry on malformed output.
+    Retry-After / exponential backoff on 429s and a retry on malformed output.
     """
     last_exc: Optional[Exception] = None
     for attempt in range(max_attempts):
@@ -161,13 +169,13 @@ async def invoke_with_retry(
         except Exception as exc:
             last_exc = exc
             if _is_rate_limit_error(exc) and attempt < max_attempts - 1:
-                delay = min(16, int((2 ** attempt) + random.uniform(0.5, 1.5)))
+                parsed = _parse_retry_seconds(exc)
+                delay = parsed if parsed is not None else min(30, int(3 * (2 ** attempt) + random.uniform(0.5, 1.5)))
                 if on_wait is not None:
                     await on_wait(delay, attempt + 1)
                 await asyncio.sleep(delay)
                 continue
-            if attempt < max_attempts - 1:
-                # Brief retry for transient network or malformed structured output
+            if attempt < min(2, max_attempts - 1):
                 await asyncio.sleep(0.6)
                 continue
             raise

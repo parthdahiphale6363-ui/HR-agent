@@ -254,7 +254,7 @@ async def _extract_and_score_one(
     # Bias redaction + prompt-injection check before scoring
     injection_flagged, injection_hits = detect_prompt_injection(raw_text)
     redacted_text, redactions = redact_resume(raw_text, rubric_json)
-    trimmed_redacted = truncate_for_tokens(redacted_text, 9000)
+    trimmed_redacted = truncate_for_tokens(redacted_text, 4500)
 
     # Single combined call (profile + criterion scores) cuts RPM in half
     score_key = make_cache_key(mode + "_v2", redacted_text, rubric_json)
