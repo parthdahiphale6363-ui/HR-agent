@@ -74,6 +74,12 @@ textarea:focus,button:focus-visible,input:focus-visible,select:focus-visible{out
 .rubric-del{border:0;background:none;color:var(--lotus);font-size:16px;cursor:pointer;padding:2px}
 .btn-sm{padding:6px 12px;font-size:13px;border-radius:999px;border:1px solid var(--line);background:var(--foam);color:var(--ink);cursor:pointer;font-weight:600}
 .btn-sm:hover{border-color:var(--teal);color:var(--teal)}
+.btn-sm[aria-pressed=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.cmp-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.cmp-card{background:var(--foam);border:1px solid var(--line);border-radius:14px;padding:14px}
+.notes-box{width:100%;height:58px;margin-top:6px;border-radius:10px;border:1px solid var(--line);padding:8px 10px;font:13px Figtree,sans-serif;background:var(--foam);color:var(--ink);resize:vertical}
+.st-shortlisted{background:var(--teal);color:#fff}.st-starred{background:var(--amber);color:#fff}.st-rejected{background:#8d6d78;color:#fff}
 .empty{padding:40px 10px;text-align:center;color:var(--soft)}
 /* posting */
 .post h3{font:600 22px 'Bricolage Grotesque';margin:0 0 6px}.post ul{margin:4px 0 14px;padding-left:20px}
@@ -133,11 +139,24 @@ textarea:focus,button:focus-visible,input:focus-visible,select:focus-visible{out
   </div>
 
   <div id="short">
+    <div class="toolbar">
+      <div class="row" style="gap:6px">
+        <button class="btn-sm" id="anonBtn" aria-pressed="false" type="button" title="Hide names, emails, and locations to reduce bias">Anonymised view</button>
+        <button class="btn-sm" id="cmpBtn" type="button" disabled>Compare (0/2)</button>
+        <button class="btn-sm" id="expCsv" type="button" disabled>Export CSV</button>
+        <button class="btn-sm" id="expPdf" type="button" disabled>Export PDF</button>
+      </div>
+      <select id="sessionSel" aria-label="Past screenings" style="padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--foam);font:13px Figtree,sans-serif;color:var(--ink);max-width:230px"><option value="">Past screenings...</option></select>
+    </div>
+    <p id="fairnessNote" class="meta hide" style="margin:0 0 10px">Anonymised view active: candidate names, emails, and locations are hidden so you can review purely on verified evidence.</p>
+    <div id="cmpPanel" class="panel hide" style="margin-bottom:14px"></div>
     <div class="panel filters" id="filters">
-      <div><label for="q">Search name</label><input id="q" type="search"></div>
+      <div><label for="q">Search name or skill</label><input id="q" type="search"></div>
       <div><label>Verdict</label><div class="seg" id="vseg"><button aria-pressed="true" data-v="all">All</button><button aria-pressed="false" data-v="strong">Strong</button><button aria-pressed="false" data-v="maybe">Maybe</button></div></div>
       <div><label for="min">Minimum score: <b id="minv">0</b></label><input id="min" type="range" min="0" max="100" value="0"></div>
       <div><label for="exp">Minimum years: <b id="expv">0</b></label><input id="exp" type="range" min="0" max="15" step="0.5" value="0"></div>
+      <div><label for="loc">Location</label><input id="loc" type="search" placeholder="Any city"></div>
+      <div><label for="notice">Notice period</label><select id="notice"><option value="all">Any</option><option value="immediate">Immediate</option><option value="30">30 days or less</option><option value="60">60 days or less</option></select></div>
       <div><label for="sort">Sort by</label><select id="sort"><option value="score">Score</option><option value="exp">Experience</option><option value="name">Name</option></select></div>
     </div>
     <div class="chips" id="chips" aria-label="Must have skill"></div>
@@ -170,7 +189,7 @@ if(!matchMedia('(prefers-reduced-motion:reduce)').matches)(function loop(){
 
 /* ---------- state ---------- */
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let files=[],cands=[],rubric=null,sessionId=localStorage.getItem('millpond_sid')||null,F={v:'all',min:0,exp:0,skills:new Set(),sort:'score',q:''};
+let files=[],cands=[],rubric=null,sessionId=localStorage.getItem('millpond_sid')||null,anonymised=false,cmpFiles=new Set(),F={v:'all',min:0,exp:0,skills:new Set(),sort:'score',q:'',loc:'',notice:'all'};
 const SAMPLE=`Senior Backend Engineer (Python)\n\nWe need an engineer with 4+ years building production APIs in Python (FastAPI or Django), strong SQL (PostgreSQL), and experience deploying on AWS with Docker. You will own services end to end, review code, and mentor juniors. Nice to have: Kafka, Redis, LLM or ML integration experience.`;
 $('#sample').onclick=()=>{$('#jd').value=SAMPLE;rubric=null;$('#rubricBox').classList.add('hide');ripple(innerWidth/2,200,1.4)};
 
@@ -250,10 +269,29 @@ async function readNdjson(res){
         const idx=cands.findIndex(x=>x.file===m.candidate.file);
         if(idx>=0)cands[idx]=m.candidate;else cands.push(m.candidate);
         buildChips();render(true);
-      }}}
+      }
+      else if(m.type==='done'){refreshSessions()}
+    }}
 }
 
+async function refreshSessions(){
+  try{const res=await fetch('/api/sessions');if(!res.ok)return;
+    const rows=await res.json();
+    $('#sessionSel').innerHTML='<option value="">Past screenings...</option>'+rows.map(r=>`<option value="${esc(r.id)}" ${r.id===sessionId?'selected':''}>${esc(r.title)} (${r.candidate_count})</option>`).join('');
+  }catch(_){}
+}
+$('#sessionSel').onchange=async e=>{
+  const sid=e.target.value;if(!sid)return;
+  sessionId=sid;localStorage.setItem('millpond_sid',sid);cmpFiles.clear();
+  const res=await fetch('/api/sessions/'+encodeURIComponent(sid));if(!res.ok)return;
+  const s=await res.json();
+  if(s.jd)$('#jd').value=s.jd;
+  if(s.rubric){rubric=s.rubric;renderRubric()}
+  cands=s.candidates||[];buildChips();render();
+};
+
 (async function restoreSession(){
+  await refreshSessions();
   if(!sessionId)return;
   try{const res=await fetch('/api/sessions/'+encodeURIComponent(sessionId));if(!res.ok)return;
     const s=await res.json();
@@ -277,41 +315,128 @@ function buildChips(){const n={};cands.forEach(c=>c.skills.forEach(s=>{s=s.toLow
   $('#chips').innerHTML=Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,16).map(([s,k])=>`<button class="chip" aria-pressed="${F.skills.has(s)}" data-s="${esc(s)}">${esc(s)} ${k}</button>`).join('');
   document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const s=b.dataset.s;F.skills.has(s)?F.skills.delete(s):F.skills.add(s);buildChips();render()})}
 $('#q').oninput=e=>{F.q=e.target.value.toLowerCase();render()};
+$('#loc').oninput=e=>{F.loc=e.target.value.toLowerCase();render()};
+$('#notice').onchange=e=>{F.notice=e.target.value;render()};
 $('#min').oninput=e=>{F.min=+e.target.value;$('#minv').textContent=F.min;render()};
 $('#exp').oninput=e=>{F.exp=+e.target.value;$('#expv').textContent=F.exp;render()};
 $('#sort').onchange=e=>{F.sort=e.target.value;render()};
 document.querySelectorAll('#vseg button').forEach(b=>b.onclick=()=>{F.v=b.dataset.v;document.querySelectorAll('#vseg button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()});
 
+$('#anonBtn').onclick=()=>{
+  anonymised=!anonymised;
+  $('#anonBtn').setAttribute('aria-pressed',anonymised);
+  $('#fairnessNote').classList.toggle('hide',!anonymised);
+  render();
+};
+$('#expCsv').onclick=()=>{if(sessionId)location.href='/api/sessions/'+encodeURIComponent(sessionId)+'/export/csv'};
+$('#expPdf').onclick=()=>{if(sessionId)location.href='/api/sessions/'+encodeURIComponent(sessionId)+'/export/pdf'};
+$('#cmpBtn').onclick=()=>{
+  const panel=$('#cmpPanel');
+  if(!panel.classList.contains('hide')){panel.classList.add('hide');return}
+  const pair=[...cmpFiles].map(f=>cands.find(c=>c.file===f)).filter(Boolean);
+  if(pair.length!==2)return;
+  panel.innerHTML=`<div class="row" style="justify-content:space-between;margin-bottom:10px"><strong>Side-by-side comparison</strong><button class="btn-sm" id="closeCmp" type="button">Close</button></div>
+    <div class="cmp-grid">${pair.map((c,i)=>`<div class="cmp-card">
+      <div class="row" style="justify-content:space-between"><b>${anonymised?'Candidate #'+(i+1):esc(c.name)}</b><span class="tag ${c.verdict}">${c.score}/100</span></div>
+      <div class="meta" style="margin:4px 0 8px">${c.years_experience} yrs${!anonymised&&c.location?' · '+esc(c.location):''}</div>
+      <p style="font-size:13.5px">${esc(c.reasoning)}</p>
+      <div style="font-size:13px"><b>Matched:</b> ${esc((c.matched||[]).join(', ')||'None')}</div>
+      <div style="font-size:13px;margin-top:4px"><b>Missing:</b> ${esc((c.missing||[]).join(', ')||'None')}</div>
+      <div style="font-size:13px;margin-top:4px"><b>Red flags:</b> ${esc((c.red_flags||[]).join('; ')||'None')}</div>
+    </div>`).join('')}</div>`;
+  panel.classList.remove('hide');
+  $('#closeCmp').onclick=()=>panel.classList.add('hide');
+};
+
+async function updateCandMeta(file,patch){
+  const c=cands.find(x=>x.file===file);if(!c)return;
+  Object.assign(c,patch);render();
+  if(sessionId){
+    await fetch('/api/sessions/'+encodeURIComponent(sessionId)+'/candidates/'+encodeURIComponent(file),{
+      method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)
+    });
+  }
+}
+
+function noticeDays(s){
+  const t=(s||'').toLowerCase();
+  if(!t)return null;if(t.includes('immediate'))return 0;
+  const m=t.match(/(\d+)/);return m?+m[1]:null;
+}
+
 function render(pulse){
-  let l=cands.filter(c=>c.score>=F.min&&c.years_experience>=F.exp&&(F.v==='all'||c.verdict===F.v)&&c.name.toLowerCase().includes(F.q)
-    &&[...F.skills].every(s=>c.skills.some(k=>k.toLowerCase()===s)));
+  $('#expCsv').disabled=!sessionId||!cands.length;
+  $('#expPdf').disabled=!sessionId||!cands.length;
+  $('#cmpBtn').disabled=cmpFiles.size!==2;
+  $('#cmpBtn').textContent=`Compare (${cmpFiles.size}/2)`;
+  let l=cands.filter(c=>{
+    if(c.score<F.min||c.years_experience<F.exp)return false;
+    if(F.v!=='all'&&c.verdict!==F.v)return false;
+    if(F.q&&!(c.name.toLowerCase().includes(F.q)||c.skills.some(s=>s.toLowerCase().includes(F.q))))return false;
+    if(F.loc&&!(c.location||'').toLowerCase().includes(F.loc))return false;
+    if(F.notice!=='all'){
+      const nd=noticeDays(c.notice_period);
+      if(nd===null)return false;
+      if(F.notice==='immediate'&&nd>0)return false;
+      if(F.notice==='30'&&nd>30)return false;
+      if(F.notice==='60'&&nd>60)return false;
+    }
+    return [...F.skills].every(s=>c.skills.some(k=>k.toLowerCase()===s));
+  });
   l.sort((a,b)=>F.sort==='score'?b.score-a.score:F.sort==='exp'?b.years_experience-a.years_experience:a.name.localeCompare(b.name));
   $('#cnt').textContent=cands.length?`(${l.length}/${cands.length})`:'';
   const open=new Set([...document.querySelectorAll('.cand[open]')].map(d=>d.dataset.f));
-  $('#list').innerHTML=l.length?l.map(c=>{
+  $('#list').innerHTML=l.length?l.map((c,idx)=>{
+    const displayName=anonymised?`Candidate #${idx+1}`:c.name;
     const vc=c.verified_evidence_count??0,tc=c.total_criteria??0;
-    const vBadge=tc?`<span class="vbadge ${vc>0?'ok':'warn'}">${vc>0?`Verified evidence (${vc}/${tc})`:'Unverified'}</span>`:'';
+    const vBadge=tc?`<span class="vbadge ${vc>0?'ok':'warn'}">${vc>0?`Verified (${vc}/${tc})`:'Unverified'}</span>`:'';
     const tierBadge=c.pass_tier==='deep'?'<span class="vbadge ok">Deep review</span>':'';
-    const revBadge=c.needs_human_review?'<span class="vbadge warn">Needs human review</span>':'';
+    const revBadge=c.needs_human_review?'<span class="vbadge warn">Needs review</span>':'';
     const injBadge=c.injection_flagged?'<span class="vbadge warn">Injection flagged</span>':'';
-    const dupBadge=c.duplicate_of?`<span class="vbadge warn">Duplicate of ${esc(c.duplicate_of)}</span>`:'';
+    const dupBadge=c.duplicate_of?`<span class="vbadge warn">Duplicate of ${esc(anonymised?'another candidate':c.duplicate_of)}</span>`:'';
+    const stBadge=c.status&&c.status!=='unreviewed'?`<span class="vbadge st-${esc(c.status)}">${esc(c.status)}</span>`:'';
     const crits=(c.criteria_scores||[]).map(cs=>`
       <div class="crit-item">
         <div class="crit-head"><span>${esc(cs.criterion)}</span><span>${cs.score}/10 <span class="vbadge ${cs.verified?'ok':'warn'}">${cs.verified?'Verified':'Unverified'}</span></span></div>
         ${cs.note?`<div class="meta">${esc(cs.note)}</div>`:''}
         ${cs.verified&&cs.quote?`<blockquote class="crit-quote">"${esc(cs.quote)}"</blockquote>`:''}
       </div>`).join('');
+    const qs=(c.interview_questions||[]).map(q=>`<li>${esc(q)}</li>`).join('');
     return `
   <details class="cand ${c.verdict}" data-f="${esc(c.file)}" ${open.has(c.file)?'open':''} style="${pulse?'':'animation:none'}">
    <summary><div class="ring" style="--p:${c.score}"><span>${c.score}</span></div>
-    <div><div class="name">${esc(c.name)}${vBadge}${tierBadge}${revBadge}${injBadge}${dupBadge}</div><div class="meta">${c.years_experience} yrs${c.location?' · '+esc(c.location):''}${c.notice_period?' · Notice: '+esc(c.notice_period):''}${c.confidence?' · Confidence: '+esc(c.confidence):''}</div></div>
+    <div><div class="name">${esc(displayName)}${vBadge}${tierBadge}${revBadge}${injBadge}${dupBadge}${stBadge}</div><div class="meta">${c.years_experience} yrs${!anonymised&&c.location?' · '+esc(c.location):''}${c.notice_period?' · Notice: '+esc(c.notice_period):''}${c.confidence?' · Confidence: '+esc(c.confidence):''}</div></div>
     <span class="tag">${c.verdict}</span></summary>
    <div class="body"><p>${esc(c.reasoning)}</p>
+    <div class="row" style="margin:8px 0 10px;gap:6px">
+      <button class="btn-sm act-st" data-f="${esc(c.file)}" data-st="shortlisted" type="button">Shortlist</button>
+      <button class="btn-sm act-st" data-f="${esc(c.file)}" data-st="starred" type="button">Star</button>
+      <button class="btn-sm act-st" data-f="${esc(c.file)}" data-st="rejected" type="button">Reject</button>
+      <button class="btn-sm act-outreach" data-f="${esc(c.file)}" type="button">Copy outreach email</button>
+      <label style="font-size:13px;display:inline-flex;align-items:center;gap:4px;margin-left:auto"><input type="checkbox" class="cmp-chk" data-f="${esc(c.file)}" ${cmpFiles.has(c.file)?'checked':''}> Compare</label>
+    </div>
     ${crits?`<h4>Rubric breakdown</h4><div class="crit-list">${crits}</div>`:''}
     <h4>Proven requirements</h4>${c.matched.map(x=>`<span class="pill ok">${esc(x)}</span>`).join('')||'<span class="meta">None shown</span>'}
     <h4>No evidence for</h4>${c.missing.map(x=>`<span class="pill no">${esc(x)}</span>`).join('')||'<span class="meta">Nothing missing</span>'}
     ${c.red_flags.length?`<h4>Worth asking about</h4>${c.red_flags.map(x=>`<span class="pill fl">${esc(x)}</span>`).join('')}`:''}
+    ${qs?`<h4>Interview questions</h4><ul style="margin:4px 0 10px;padding-left:18px;font-size:13.5px">${qs}</ul>`:''}
+    <h4>Recruiter notes</h4>
+    <textarea class="notes-box" data-f="${esc(c.file)}" placeholder="Add private interview or screening notes...">${esc(c.notes||'')}</textarea>
    </div></details>`}).join(''):`<div class="empty">${cands.length?'No one matches these filters. Loosen a filter to see more.':'No candidates yet. Add a job description and some resumes to begin.'}</div>`;
+  $('#list').querySelectorAll('.act-st').forEach(b=>b.onclick=()=>updateCandMeta(b.dataset.f,{status:b.dataset.st}));
+  $('#list').querySelectorAll('.notes-box').forEach(t=>t.onblur=()=>updateCandMeta(t.dataset.f,{notes:t.value}));
+  $('#list').querySelectorAll('.cmp-chk').forEach(ch=>ch.onchange=()=>{
+    if(ch.checked){if(cmpFiles.size>=2){ch.checked=false;return alert('Select at most 2 candidates to compare.')}cmpFiles.add(ch.dataset.f)}
+    else cmpFiles.delete(ch.dataset.f);
+    $('#cmpBtn').disabled=cmpFiles.size!==2;$('#cmpBtn').textContent=`Compare (${cmpFiles.size}/2)`;
+  });
+  $('#list').querySelectorAll('.act-outreach').forEach(b=>b.onclick=()=>{
+    const c=cands.find(x=>x.file===b.dataset.f);if(!c)return;
+    const role=(rubric&&rubric.title)||'this role';
+    const strengths=(c.matched||[]).slice(0,2).join(' and ')||'your engineering background';
+    const mail=`Subject: ${role} — quick chat?\n\nHi ${c.name},\n\nI reviewed your profile for our ${role} opening and was especially impressed by your experience with ${strengths}.\n\nWould you be open to a 20-minute intro call this week?\n\nBest,\nHiring Team`;
+    navigator.clipboard.writeText(mail);b.textContent='Copied email';
+  });
   if(pulse){const r=$('#list').getBoundingClientRect();ripple(r.left+60,r.top+40,1)}}
 
 /* ---------- posting ---------- */

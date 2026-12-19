@@ -1,12 +1,16 @@
 import asyncio
+import csv
+import io
 import json
 import os
 from typing import List, Optional
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
+from reportlab.lib.pagesizes import letter
+from reportlab.pdfgen import canvas
 
 import db
 from demo_data import DEMO_CANDIDATES, DEMO_JD, DEMO_POSTING, DEMO_RESUMES, DEMO_RUBRIC
@@ -215,6 +219,92 @@ def update_candidate(session_id: str, file_name: str, body: CandidateMetaUpdate)
     if not ok:
         raise HTTPException(status_code=404, detail="Candidate not found in session.")
     return {"ok": True}
+
+
+@app.get("/api/sessions/{session_id}/export/csv")
+def export_csv(session_id: str):
+    sess = db.get_session(session_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "Rank", "Name", "Email", "Score", "Verdict", "Recruiter Status",
+        "Years Exp", "Location", "Notice Period", "Verified Evidence",
+        "Needs Human Review", "Reasoning", "Red Flags", "Notes"
+    ])
+    for idx, c in enumerate(sess["candidates"], start=1):
+        writer.writerow([
+            idx,
+            c.get("name", ""),
+            c.get("email", ""),
+            c.get("score", 0),
+            c.get("verdict", ""),
+            c.get("status", "unreviewed"),
+            c.get("years_experience", 0),
+            c.get("location", ""),
+            c.get("notice_period", ""),
+            f"{c.get('verified_evidence_count', 0)}/{c.get('total_criteria', 0)}",
+            "Yes" if c.get("needs_human_review") else "No",
+            c.get("reasoning", ""),
+            "; ".join(c.get("red_flags", [])),
+            c.get("notes", ""),
+        ])
+    return Response(
+        content=buf.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f'attachment; filename="millpond_{session_id}.csv"'},
+    )
+
+
+@app.get("/api/sessions/{session_id}/export/pdf")
+def export_pdf(session_id: str):
+    sess = db.get_session(session_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    buf = io.BytesIO()
+    pdf = canvas.Canvas(buf, pagesize=letter)
+    w, h = letter
+    y = h - 48
+
+    pdf.setFont("Helvetica-Bold", 16)
+    pdf.drawString(44, y, f"Millpond Shortlist Summary: {sess['title'][:55]}")
+    y -= 20
+    pdf.setFont("Helvetica", 10)
+    pdf.drawString(44, y, f"Session: {session_id}  |  Total screened: {len(sess['candidates'])}  |  Generated: {sess['created_at']}")
+    y -= 22
+    pdf.line(44, y, w - 44, y)
+    y -= 20
+
+    for idx, c in enumerate(sess["candidates"][:6], start=1):
+        if y < 95:
+            break
+        pdf.setFont("Helvetica-Bold", 11)
+        status = c.get("status", "unreviewed")
+        pdf.drawString(
+            44, y,
+            f"#{idx}  {c.get('name', 'Candidate')}  —  {c.get('score', 0)}/100 ({c.get('verdict', '')}, {status})"
+        )
+        y -= 14
+        pdf.setFont("Helvetica", 9.5)
+        reason = (c.get("reasoning", "") or "")[:185]
+        pdf.drawString(54, y, reason[:95])
+        if len(reason) > 95:
+            y -= 12
+            pdf.drawString(54, y, reason[95:])
+        y -= 13
+        flags = "; ".join(c.get("red_flags", []))
+        if flags:
+            pdf.drawString(54, y, f"Worth asking: {flags[:90]}")
+            y -= 13
+        y -= 8
+
+    pdf.save()
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="millpond_{session_id}.pdf"'},
+    )
 
 
 @app.get("/")
