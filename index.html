@@ -972,8 +972,16 @@ function renderFileList(){
 
 /* Step 4: Screening & Results */
 function addTrailStep(s){
+  const isQuota=(s.title||'').toLowerCase().includes('quota');
+  const existingQuota=$('#trail li.quota');
+  if(isQuota&&existingQuota){
+    existingQuota.innerHTML=`<b>${esc(s.title)}</b><span>${esc(s.detail)}</span>`;
+    $('#trail').prepend(existingQuota);
+    return;
+  }
+  if(!isQuota&&existingQuota){existingQuota.remove();}
   const li=document.createElement('li');
-  if((s.title||'').toLowerCase().includes('quota'))li.className='quota';
+  if(isQuota)li.className='quota';
   li.innerHTML=`<b>${esc(s.title)}</b><span>${esc(s.detail)}</span>`;
   $('#trail').prepend(li);
   if(s.progress!=null){

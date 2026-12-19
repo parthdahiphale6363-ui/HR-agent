@@ -6,6 +6,8 @@ import os
 import random
 import re
 import sqlite3
+import time
+from collections import defaultdict, deque
 from typing import Any, Awaitable, Callable, Optional, Type
 
 logger = logging.getLogger("millpond")
@@ -22,10 +24,15 @@ load_dotenv()
 GROQ_STRONG_MODEL = os.getenv("GROQ_STRONG_MODEL", os.getenv("SMART_MODEL", "openai/gpt-oss-120b"))
 GROQ_FAST_MODEL = os.getenv("GROQ_FAST_MODEL", os.getenv("SCORE_MODEL", "openai/gpt-oss-20b"))
 GROQ_SECONDARY_MODEL = os.getenv("GROQ_SECONDARY_MODEL", "qwen/qwen3.8-27b")
-GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.0-flash")
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite")
 
 # Max 2 concurrent LLM calls to stay under free-tier rate limits
 LLM_SEMAPHORE = asyncio.Semaphore(2)
+
+# Lightweight per-model sliding-window token pacer (Groq free tier ~8,000 TPM per model)
+_MODEL_USAGE: dict[str, deque[tuple[float, int]]] = defaultdict(deque)
+_MODEL_LOCK = asyncio.Lock()
+_GROQ_TPM_SOFT_CAP = int(os.getenv("GROQ_TPM_SOFT_CAP", "6800"))
 
 CACHE_DB_PATH = os.getenv("MILLPOND_DB", "millpond.db")
 
@@ -135,11 +142,31 @@ def _make_gemini(temperature: float = 0.0) -> Optional[Any]:
         return None
 
 
+async def _pace_model(model_name: str, est_tokens: int = 1400) -> None:
+    """Proactively pace requests per model to avoid bursting past Groq's 8k TPM cap."""
+    if not model_name or "gemini" in model_name.lower():
+        return
+    async with _MODEL_LOCK:
+        now = time.monotonic()
+        q = _MODEL_USAGE[model_name]
+        while q and now - q[0][0] > 60.0:
+            q.popleft()
+        used = sum(tok for _, tok in q)
+        if used + est_tokens > _GROQ_TPM_SOFT_CAP and q:
+            wait_s = max(0.5, min(12.0, 60.5 - (now - q[0][0])))
+            await asyncio.sleep(wait_s)
+            now = time.monotonic()
+            while q and now - q[0][0] > 60.0:
+                q.popleft()
+        q.append((time.monotonic(), est_tokens))
+
+
 def build_structured_chain(
     prompt: ChatPromptTemplate,
     schema: Type[BaseModel],
     prefer: str = "strong",
     temperature: float = 0.0,
+    rotation_idx: int = 0,
 ):
     """
     Build a structured-output chain where .with_structured_output(schema)
@@ -148,22 +175,38 @@ def build_structured_chain(
     """
     strong_structured = _make_groq(GROQ_STRONG_MODEL, temperature).with_structured_output(schema)
     fast_structured = _make_groq(GROQ_FAST_MODEL, temperature).with_structured_output(schema)
-    fallbacks = []
-    if prefer == "fast":
-        primary = fast_structured
-        fallbacks.append(strong_structured)
-    else:
-        primary = strong_structured
-        fallbacks.append(fast_structured)
-
-    if GROQ_SECONDARY_MODEL and GROQ_SECONDARY_MODEL not in (GROQ_STRONG_MODEL, GROQ_FAST_MODEL):
-        fallbacks.append(_make_groq(GROQ_SECONDARY_MODEL, temperature).with_structured_output(schema))
-
+    sec_structured = (
+        _make_groq(GROQ_SECONDARY_MODEL, temperature).with_structured_output(schema)
+        if GROQ_SECONDARY_MODEL and GROQ_SECONDARY_MODEL not in (GROQ_STRONG_MODEL, GROQ_FAST_MODEL)
+        else None
+    )
     gemini_raw = _make_gemini(temperature)
-    if gemini_raw is not None:
-        fallbacks.append(gemini_raw.with_structured_output(schema))
+    gemini_structured = gemini_raw.with_structured_output(schema) if gemini_raw is not None else None
 
-    return prompt | primary.with_fallbacks(fallbacks)
+    if prefer == "fast":
+        pool = [fast_structured]
+        if sec_structured is not None:
+            pool.append(sec_structured)
+        pool.append(strong_structured)
+        if gemini_structured is not None:
+            pool.append(gemini_structured)
+        # Rotate across fast/secondary models so consecutive chunks hit separate TPM buckets
+        rot = rotation_idx % (2 if sec_structured is not None else 1)
+        primary = pool[rot]
+        fallbacks = [m for i, m in enumerate(pool) if i != rot]
+        chain = prompt | primary.with_fallbacks(fallbacks)
+        chain._millpond_primary = GROQ_SECONDARY_MODEL if (rot == 1 and sec_structured is not None) else GROQ_FAST_MODEL
+        return chain
+
+    primary = strong_structured
+    fallbacks = [fast_structured]
+    if sec_structured is not None:
+        fallbacks.append(sec_structured)
+    if gemini_structured is not None:
+        fallbacks.append(gemini_structured)
+    chain = prompt | primary.with_fallbacks(fallbacks)
+    chain._millpond_primary = GROQ_STRONG_MODEL
+    return chain
 
 
 def _is_rate_limit_error(exc: Exception) -> bool:
@@ -183,14 +226,18 @@ async def invoke_with_retry(
     payload: dict,
     on_wait: Optional[Callable[[int, int], Awaitable[None]]] = None,
     max_attempts: int = 6,
+    est_tokens: int = 1400,
 ) -> BaseModel:
     """
     Invoke a structured chain under the global concurrency semaphore with
-    Retry-After / exponential backoff on 429s and a retry on malformed output.
+    proactive per-model token pacing, Retry-After / exponential backoff on 429s,
+    and a retry on malformed output.
     """
     last_exc: Optional[Exception] = None
+    primary_model = getattr(chain, "_millpond_primary", GROQ_FAST_MODEL)
     for attempt in range(max_attempts):
         try:
+            await _pace_model(primary_model, est_tokens=est_tokens)
             async with LLM_SEMAPHORE:
                 return await chain.ainvoke(payload)
         except Exception as exc:

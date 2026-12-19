@@ -117,8 +117,8 @@ def get_deep_score_chain():
     return build_structured_chain(SCORE_PROMPT, ScoringOutput, prefer="strong")
 
 
-def get_batch_triage_chain():
-    return build_structured_chain(BATCH_TRIAGE_PROMPT, BatchTriageOutput, prefer="fast")
+def get_batch_triage_chain(rotation_idx: int = 0):
+    return build_structured_chain(BATCH_TRIAGE_PROMPT, BatchTriageOutput, prefer="fast", rotation_idx=rotation_idx)
 
 
 def get_posting_chain():
@@ -207,7 +207,21 @@ def _infer_role_family_heuristic(text: str, rubric: Optional[Rubric] = None) -> 
     if rubric is not None and not _is_software_rubric(rubric):
         return "backend_software"
     low = (text or "").lower()
-    if any(k in low for k in ("ui/ux designer", "registered nurse", "elementary school teacher", "technical support engineer", "business analyst", "hr executive")):
+    has_core_sw = any(
+        t in low
+        for t in (
+            "python", "fastapi", "django", "flask", "backend engineer", "software engineer",
+            "software developer", "full stack", "full-stack", "kubernetes", "docker", "postgresql",
+        )
+    )
+    non_sw_markers = (
+        "ui/ux designer", "registered nurse", "sample resume for nurse", "elementary school teacher",
+        "teacher –", "teacher -", "technical support engineer", "business analyst", "hr executive",
+        "digital marketing", "accountant", "chartered accountant", "sales executive", "sales manager",
+        "operations manager", "operations executive", "customer support", "content writer",
+        "graphic designer", "talent acquisition", "recruiter", "high school student", "b.com",
+    )
+    if not has_core_sw and any(k in low for k in non_sw_markers):
         return "non_software"
     if any(k in low for k in ("backend engineer", "full stack", "full-stack", "software developer", "software engineer", "data engineer", "python developer")):
         return "backend_software"
@@ -450,7 +464,9 @@ async def _score_one_two_step(
     )
 
 
-def _deterministic_fallback_score(doc: Dict[str, Any], rubric: Rubric, err_msg: str) -> Dict[str, Any]:
+def _deterministic_fallback_score(
+    doc: Dict[str, Any], rubric: Rubric, err_msg: str, is_prefilter: bool = False
+) -> Dict[str, Any]:
     clean_text = strip_resume_meta(doc.get("text", ""))
     lower = clean_text.lower()
     first_line = next((ln.strip() for ln in clean_text.splitlines() if ln.strip()), doc["file"])
@@ -466,15 +482,20 @@ def _deterministic_fallback_score(doc: Dict[str, Any], rubric: Rubric, err_msg: 
                 "score": s,
                 "quote": "",
                 "verified": False,
-                "note": "Local fallback (API quota exhausted).",
+                "note": "Non-matching profile pre-filtered locally." if is_prefilter else "Local fallback (API quota exhausted).",
             }
         )
     role_fam = _infer_role_family_heuristic(clean_text, rubric)
     contact = extract_contact_metadata(clean_text)
     final_score, verdict, missing_mh = compute_weighted_score(
-        criteria_scores, rubric, non_matching_profile=(role_fam == "non_software"), needs_human_review=True
+        criteria_scores, rubric, non_matching_profile=(role_fam == "non_software"), needs_human_review=not is_prefilter
     )
-    red_flags = [f"Missing must-have: {m}" for m in missing_mh] + ["API quota exhausted — local fallback score used"]
+    flag_tail = (
+        ["Non-matching profile (pre-filtered before LLM scoring)"]
+        if is_prefilter
+        else ["API quota exhausted — local fallback score used"]
+    )
+    red_flags = [f"Missing must-have: {m}" for m in missing_mh] + flag_tail
     return {
         "file": doc["file"],
         "name": first_line[:50],
@@ -484,15 +505,19 @@ def _deterministic_fallback_score(doc: Dict[str, Any], rubric: Rubric, err_msg: 
         "non_matching_profile": role_fam == "non_software",
         "missing_must_haves": missing_mh,
         "score": final_score, "verdict": verdict, "confidence": "low",
-        "needs_human_review": True, "injection_flagged": False,
+        "needs_human_review": not is_prefilter, "injection_flagged": False,
         "redactions_applied": [], "duplicate_of": "",
-        "reasoning": f"Scored via local fallback ({err_msg[:80]}). Review manually.",
+        "reasoning": (
+            f"Pre-filtered as non-matching role profile ({err_msg})."
+            if is_prefilter
+            else f"Scored via local fallback ({err_msg[:80]}). Review manually."
+        ),
         "matched": [cs["criterion"] for cs in criteria_scores if cs["score"] >= 5],
         "missing": [cs["criterion"] for cs in criteria_scores if cs["score"] < 3],
         "red_flags": red_flags, "interview_questions": [],
         "criteria_scores": criteria_scores,
         "verified_evidence_count": 0, "total_criteria": len(criteria_scores),
-        "pass_tier": "fallback", "status": "unreviewed", "notes": "",
+        "pass_tier": "prefilter" if is_prefilter else "fallback", "status": "unreviewed", "notes": "",
     }
 
 
@@ -539,10 +564,30 @@ async def triage_node(state: ScreenState) -> ScreenState:
     done = 0
     total = len(valid_docs)
 
-    BATCH_SIZE = 3
-    chunks = [valid_docs[i : i + BATCH_SIZE] for i in range(0, len(valid_docs), BATCH_SIZE)]
+    # Pre-filter obvious non-matching profiles in Python so LLM quota goes only to relevant candidates
+    llm_docs: List[Dict[str, Any]] = []
+    for doc in valid_docs:
+        clean_text = strip_resume_meta(doc["text"])
+        if _infer_role_family_heuristic(clean_text, rubric) == "non_software":
+            res = _deterministic_fallback_score(doc, rubric, "non-software role", is_prefilter=True)
+            done += 1
+            results.append(res)
+            await emit({"type": "candidate", "candidate": res})
+            await emit(
+                {
+                    "type": "step",
+                    "title": f"Pre-filtered {res['name']}: {res['score']}/100 ({res['verdict']})",
+                    "detail": res["reasoning"],
+                    "progress": 0.1 + 0.5 * (done / total),
+                }
+            )
+        else:
+            llm_docs.append(doc)
 
-    for chunk in chunks:
+    BATCH_SIZE = 2
+    chunks = [llm_docs[i : i + BATCH_SIZE] for i in range(0, len(llm_docs), BATCH_SIZE)]
+
+    for chunk_idx, chunk in enumerate(chunks):
         if len(chunk) == 1:
             try:
                 res_list = [await _score_one_two_step(chunk[0], rubric, rubric_json, "triage", emit)]
@@ -572,7 +617,7 @@ async def triage_node(state: ScreenState) -> ScreenState:
                     cached_results.append(_verify_and_assemble(doc["file"], clean_text, prof, comb, rubric, "triage", inj_hits, redactions, role_family=role_fam))
                 else:
                     uncached_meta[doc["file"]] = (doc, clean_text, redacted_text, redactions, inj_hits, ck)
-                    blocks.append(f"=== FILE: {doc['file']} ===\n<<<RESUME>>>\n{truncate_for_tokens(redacted_text, 1100)}\n<<<END_RESUME>>>")
+                    blocks.append(f"=== FILE: {doc['file']} ===\n<<<RESUME>>>\n{truncate_for_tokens(redacted_text, 950)}\n<<<END_RESUME>>>")
 
             res_list = list(cached_results)
             if uncached_meta:
@@ -583,9 +628,10 @@ async def triage_node(state: ScreenState) -> ScreenState:
                 raw_items: List[CombinedScoreOutput] = []
                 try:
                     batch_res = await invoke_with_retry(
-                        get_batch_triage_chain(),
+                        get_batch_triage_chain(chunk_idx),
                         {"rubric": compact_rubric, "resumes": "\n\n".join(blocks)},
                         on_wait=on_wait,
+                        est_tokens=1300,
                     )
                     raw_items = list(batch_res.results or [])
                     for item in raw_items:
@@ -635,8 +681,13 @@ async def rescore_top10_node(state: ScreenState) -> ScreenState:
         return {"candidates": []}
 
     ranked = sorted(candidates, key=lambda c: (c.get("non_matching_profile", False), -c["score"]))
-    top_n = 5 if len(candidates) > 8 else min(10, len(candidates))
-    top_files = [c["file"] for c in ranked[:top_n]]
+    max_n = 5 if len(candidates) > 8 else min(10, len(candidates))
+    competitive = [c for c in ranked if not c.get("non_matching_profile") and c["score"] >= 40]
+    if not competitive:
+        competitive = [c for c in ranked if not c.get("non_matching_profile")][:2]
+    top_files = [c["file"] for c in competitive[:max_n]]
+    if not top_files:
+        return {"candidates": candidates}
     await emit(
         {
             "type": "step",

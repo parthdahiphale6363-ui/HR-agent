@@ -20,6 +20,6 @@ services:
       - key: GROQ_SECONDARY_MODEL
         value: qwen/qwen3.8-27b
       - key: GEMINI_FALLBACK_MODEL
-        value: gemini-2.0-flash
+        value: gemini-3.1-flash-lite
       - key: MILLPOND_DB
         value: /tmp/millpond.db
