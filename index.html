@@ -196,6 +196,13 @@ input[type=range].pond-range::-webkit-slider-thumb{-webkit-appearance:none;width
 .info-wrap{position:relative;display:inline-flex;align-items:center}
 .popover{position:absolute;top:46px;right:0;width:270px;background:var(--ink);color:#fff;padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.45;box-shadow:0 12px 30px rgba(15,58,64,.26);z-index:45}
 
+.hint-btn{width:22px;height:22px;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--deep);font:700 12px/1 Figtree,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;margin-left:4px;vertical-align:middle}
+.hint-toast{position:fixed;bottom:20px;right:20px;max-width:320px;background:var(--ink);color:#fff;padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.45;box-shadow:0 12px 30px rgba(15,58,64,.28);z-index:55}
+.tour-banner{background:var(--foam);border:1.5px solid var(--deep);border-radius:14px;padding:12px 16px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.tour-spotlight{position:relative;z-index:46;box-shadow:0 0 0 4px var(--lotus),0 0 0 9999px rgba(15,58,64,.42)!important;border-radius:14px}
+.tour-card{position:fixed;z-index:47;background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;width:min(340px,calc(100vw - 32px));box-shadow:0 16px 40px rgba(15,58,64,.24)}
+.mini-ill{height:44px;border-radius:8px;background:var(--pale);border:1px solid var(--line);padding:6px 8px;display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:var(--soft)}
+.mini-bar{height:6px;border-radius:999px;background:var(--deep)}
 </style>
 </head>
 <body>
@@ -299,6 +306,13 @@ input[type=range].pond-range::-webkit-slider-thumb{-webkit-appearance:none;width
 
   <!-- ZONE 4: WORKSPACE -->
   <section class="zone" id="workspace">
+    <div id="tourBanner" class="tour-banner hide">
+      <span>New here? Take a quick 30-second tour of the four screening steps.</span>
+      <div class="row" style="gap:8px">
+        <button class="btn btn-primary" id="startTourBtn" type="button" style="height:36px">Take a 30-second tour</button>
+        <button class="btn btn-ghost" id="dismissTourBtn" type="button" style="height:36px">Dismiss</button>
+      </div>
+    </div>
     <div style="margin-bottom:18px">
       <h2>Workspace</h2>
       <p class="meta" style="margin-top:6px">One step at a time. Completed steps stay editable above.</p>
@@ -496,6 +510,57 @@ input[type=range].pond-range::-webkit-slider-thumb{-webkit-appearance:none;width
   </div>
   <div class="drawer-body" id="drawerBody"></div>
 </aside>
+
+<!-- RIGHT-HAND HELP DRAWER -->
+<div class="drawer-backdrop" id="helpBackdrop"></div>
+<aside class="drawer" id="helpDrawer" aria-hidden="true" aria-label="Help and guide">
+  <div class="drawer-head">
+    <h3>How to use Millpond</h3>
+    <button class="btn btn-icon" id="helpClose" type="button" aria-label="Close help"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+  <div class="drawer-body">
+    <div>
+      <h4 style="font-size:16px;margin-bottom:8px">5-step workflow</h4>
+      <div style="display:flex;flex-direction:column;gap:12px;font-size:14px">
+        <div><b>1. Paste the role</b> — Add your job description.<div class="mini-ill"><span class="mini-bar" style="width:65%"></span><span>JD text</span></div></div>
+        <div><b>2. Balance the rubric</b> — Set weights to sum to 100.<div class="mini-ill"><span class="mini-bar" style="width:40%"></span><span class="mini-bar" style="width:30%;background:var(--lotus)"></span><span>100%</span></div></div>
+        <div><b>3. Drop resumes</b> — PDF, DOCX, TXT, or ZIP.<div class="mini-ill"><span>ananya.pdf</span><span class="badge badge-ok">Readable</span></div></div>
+        <div><b>4. Check verified quotes</b> — Every quote is matched in code.<div class="mini-ill"><span class="badge badge-ok">Verified</span><span>"Built FastAPI APIs"</span></div></div>
+        <div><b>5. Shortlist &amp; export</b> — Compare two candidates or export CSV/PDF.<div class="mini-ill"><span>#1 Ananya · 95</span><span class="badge badge-ok">Strong</span></div></div>
+      </div>
+    </div>
+    <div>
+      <h4 style="font-size:16px;margin-bottom:8px">Glossary</h4>
+      <dl style="margin:0;font-size:13.5px;display:flex;flex-direction:column;gap:8px">
+        <div><dt><b>Score (0–100)</b></dt><dd style="margin:2px 0 0;color:var(--soft)">Weighted sum of 0–10 criterion ratings calculated in Python from your rubric weights.</dd></div>
+        <div><dt><b>Verified evidence</b></dt><dd style="margin:2px 0 0;color:var(--soft)">A quote confirmed to exist in the original resume text via fuzzy matching.</dd></div>
+        <div><dt><b>Needs review</b></dt><dd style="margin:2px 0 0;color:var(--soft)">Flagged when evidence is thin, quotes were unverified, or prompt injection was detected.</dd></div>
+        <div><dt><b>Duplicate</b></dt><dd style="margin:2px 0 0;color:var(--soft)">Candidate shares an email or 50%+ text overlap with a higher-scoring submission.</dd></div>
+        <div><dt><b>Anonymised view</b></dt><dd style="margin:2px 0 0;color:var(--soft)">Masks names, emails, and locations in the UI while keeping all evidence visible.</dd></div>
+      </dl>
+    </div>
+    <div>
+      <h4 style="font-size:16px;margin-bottom:8px">Frequently asked questions</h4>
+      <details style="padding:6px 0;border-bottom:1px solid var(--line)"><summary style="cursor:pointer;font-weight:600">What file types are supported?</summary><p class="meta" style="margin:6px 0 0">PDF, DOCX, TXT, and ZIP archives (up to 60 files, 10 MB per file). Scanned image-only PDFs are detected and flagged.</p></details>
+      <details style="padding:6px 0;border-bottom:1px solid var(--line)"><summary style="cursor:pointer;font-weight:600">Is my data stored?</summary><p class="meta" style="margin:6px 0 0">Sessions, notes, and cached model outputs are stored locally in SQLite so refreshes keep your work.</p></details>
+      <details style="padding:6px 0;border-bottom:1px solid var(--line)"><summary style="cursor:pointer;font-weight:600">Why was a quote dropped?</summary><p class="meta" style="margin:6px 0 0">If an AI-cited quote does not match the actual resume text, Millpond drops it and marks the criterion Unverified.</p></details>
+      <details style="padding:6px 0;border-bottom:1px solid var(--line)"><summary style="cursor:pointer;font-weight:600">How are scores calculated?</summary><p class="meta" style="margin:6px 0 0">The AI rates each criterion 0–10; Python computes the weighted average using your rubric weights.</p></details>
+      <details style="padding:6px 0"><summary style="cursor:pointer;font-weight:600">How do I change the ranking?</summary><p class="meta" style="margin:6px 0 0">Click Edit on the Rubric step, adjust the weight sliders or must-have toggles, and re-screen.</p></details>
+    </div>
+  </div>
+</aside>
+
+<!-- TOUR CARD & CONTEXTUAL HINT TOAST -->
+<div id="tourCard" class="tour-card hide" role="dialog" aria-label="Guided tour">
+  <div class="meta" id="tourStepLabel">Step 1 of 4</div>
+  <h3 id="tourTitle" style="margin:4px 0 6px;font-size:17px">Role</h3>
+  <p id="tourBody" class="meta" style="margin:0 0 12px"></p>
+  <div class="row" style="justify-content:space-between">
+    <button class="btn btn-ghost" id="tourSkipBtn" type="button" style="height:36px">Skip</button>
+    <button class="btn btn-primary" id="tourNextBtn" type="button" style="height:36px">Next</button>
+  </div>
+</div>
+<div id="hintToast" class="hint-toast hide" role="status"></div>
 
 <!-- BOTTOM COMPARE TRAY & MODAL -->
 <div class="tray" id="compareTray" aria-live="polite">
@@ -1015,10 +1080,12 @@ function flipRender(skipFlip){
     const dispName=anonymised?`Candidate ${String(idx+1).padStart(2,'0')}`:c.name;
     const evChips=(c.criteria_scores||[]).filter(cs=>cs.verified&&cs.quote).slice(0,3).map(cs=>`<span class="ev-chip">${esc(cs.criterion)}: ${cs.score}/10</span>`).join('');
     const flags=[];
-    if(c.needs_human_review)flags.push('<span class="badge badge-warn">Needs review</span>');
+    if(c.needs_human_review)flags.push('<span class="badge badge-warn">Needs review<button class="hint-btn" data-hint="review" type="button" aria-label="About needs review" onclick="event.stopPropagation()">i</button></span>');
     if(c.duplicate_of)flags.push('<span class="badge badge-warn">Duplicate</span>');
     if(c.injection_flagged)flags.push('<span class="badge badge-lotus">Injection flagged</span>');
-    if(c.total_criteria&&c.verified_evidence_count===0)flags.push('<span class="badge badge-warn">Unverified</span>');
+    if(c.total_criteria&&c.verified_evidence_count===0)flags.push('<span class="badge badge-warn">Unverified<button class="hint-btn" data-hint="verified" type="button" aria-label="About verified evidence" onclick="event.stopPropagation()">i</button></span>');
+    else if(c.total_criteria&&c.verified_evidence_count>0)flags.push(`<span class="badge badge-ok">Verified (${c.verified_evidence_count}/${c.total_criteria})<button class="hint-btn" data-hint="verified" type="button" aria-label="About verified evidence" onclick="event.stopPropagation()">i</button></span>`);
+    if(c.confidence)flags.push(`<span class="badge badge-ok">${esc(c.confidence)} conf.<button class="hint-btn" data-hint="confidence" type="button" aria-label="About confidence" onclick="event.stopPropagation()">i</button></span>`);
     if(c.status&&c.status!=='unreviewed')flags.push(`<span class="badge badge-ok">${esc(c.status)}</span>`);
     return `<div class="cand-row" data-f="${esc(c.file)}" tabindex="0" role="button" aria-label="View details for ${esc(dispName)}">
       <div class="rank-num">#${idx+1}</div>
@@ -1179,6 +1246,66 @@ $('#genPostBtn').onclick=async()=>{
 
 refreshSessions();
 setStep('role');
+
+/* === HELP DRAWER, TOUR & CONTEXTUAL HINTS === */
+function openHelp(){$('#helpBackdrop').classList.add('open');$('#helpDrawer').classList.add('open');$('#helpDrawer').setAttribute('aria-hidden','false');$('#helpClose').focus();}
+function closeHelp(){$('#helpBackdrop').classList.remove('open');$('#helpDrawer').classList.remove('open');$('#helpDrawer').setAttribute('aria-hidden','true');}
+$('#helpBtn').onclick=openHelp;$('#helpClose').onclick=closeHelp;$('#helpBackdrop').onclick=closeHelp;
+
+const HINTS={
+  verified:'Verified means the exact quote was matched against the original resume text in Python.',
+  review:'Needs review means evidence was thin, quotes were unverified, or prompt injection was flagged.',
+  confidence:'Confidence reflects how many rubric criteria have verified resume quotes.',
+};
+document.addEventListener('click',e=>{
+  const hb=e.target.closest('.hint-btn');
+  if(hb){e.stopPropagation();const t=$('#hintToast');t.textContent=HINTS[hb.dataset.hint]||'';t.classList.remove('hide');return;}
+  if(!e.target.closest('#hintToast'))$('#hintToast').classList.add('hide');
+});
+
+const TOUR_STEPS=[
+  {sel:'#stTabRole',title:'1. Paste the role',body:'Paste your job description or load the sample role to extract weighted criteria.'},
+  {sel:'#stTabRubric',title:'2. Check the rubric',body:'Adjust must-have toggles and weight sliders (summing to 100) before any resume is scored.'},
+  {sel:'#stTabResumes',title:'3. Add resumes',body:'Drop PDF, DOCX, TXT, or ZIP files. Unreadable or scanned files are flagged without stopping the batch.'},
+  {sel:'#stTabResults',title:'4. Review & compare',body:'Inspect verified evidence quotes in the detail drawer, compare two candidates, or export CSV/PDF.'},
+];
+let tourIdx=-1;
+function endTour(){
+  document.querySelectorAll('.tour-spotlight').forEach(el=>el.classList.remove('tour-spotlight'));
+  $('#tourCard').classList.add('hide');
+  localStorage.setItem('millpond_tour_done','1');
+  $('#tourBanner').classList.add('hide');
+  tourIdx=-1;
+}
+function showTourStep(idx){
+  document.querySelectorAll('.tour-spotlight').forEach(el=>el.classList.remove('tour-spotlight'));
+  if(idx>=TOUR_STEPS.length){endTour();return;}
+  tourIdx=idx;
+  const st=TOUR_STEPS[idx];
+  const target=$(st.sel);if(!target){endTour();return;}
+  target.scrollIntoView({behavior:'smooth',block:'center'});
+  target.classList.add('tour-spotlight');
+  $('#tourStepLabel').textContent=`Step ${idx+1} of ${TOUR_STEPS.length}`;
+  $('#tourTitle').textContent=st.title;
+  $('#tourBody').textContent=st.body;
+  $('#tourNextBtn').textContent=idx===TOUR_STEPS.length-1?'Done':'Next';
+  const card=$('#tourCard');card.classList.remove('hide');
+  const r=target.getBoundingClientRect();
+  card.style.top=Math.min(innerHeight-180,Math.max(76,r.bottom+12))+'px';
+  card.style.left=Math.min(innerWidth-360,Math.max(16,r.left))+'px';
+  $('#tourNextBtn').focus();
+}
+if(!localStorage.getItem('millpond_tour_done'))$('#tourBanner').classList.remove('hide');
+$('#startTourBtn').onclick=()=>showTourStep(0);
+$('#dismissTourBtn').onclick=endTour;
+$('#tourSkipBtn').onclick=endTour;
+$('#tourNextBtn').onclick=()=>showTourStep(tourIdx+1);
+addEventListener('keydown',e=>{
+  if(e.key==='Escape'){
+    if($('#helpDrawer').classList.contains('open'))closeHelp();
+    if(tourIdx>=0)endTour();
+  }
+});
 </script>
 </body>
 </html>
