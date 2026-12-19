@@ -65,8 +65,8 @@ textarea{width:100%;resize:vertical}
 .custom-select{appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230f3a40' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 10px center;padding-right:32px;height:44px;cursor:pointer}
 .seg{position:relative;display:inline-flex;background:rgba(15,58,64,.08);border-radius:12px;padding:3px;gap:2px;width:100%}
 .seg-thumb{position:absolute;top:3px;bottom:3px;left:3px;background:var(--ink);border-radius:9px;transition:transform .2s cubic-bezier(.2,.9,.3,1),width .2s cubic-bezier(.2,.9,.3,1);z-index:0}
-.seg button{position:relative;z-index:1;flex:1;height:38px;padding:0 10px;border:0;background:transparent;font:600 var(--t-sm)/1 Figtree,sans-serif;color:var(--ink);cursor:pointer;border-radius:9px;transition:color .15s}
-.seg button[aria-pressed=true]{color:#fff}
+.seg button{position:relative;z-index:1;flex:1;height:38px;padding:0 14px;border:0;background:transparent;font:600 var(--t-sm)/1 Figtree,sans-serif;color:var(--ink);cursor:pointer;border-radius:9px;white-space:nowrap;transition:color .15s}
+.seg button[aria-pressed=true],.seg button[aria-selected=true]{color:#fff}
 
 .slider-wrap{display:flex;flex-direction:column;gap:6px}
 .slider-head{display:flex;justify-content:space-between;align-items:center;font-size:var(--t-sm)}
@@ -238,7 +238,7 @@ input[type=range].pond-range::-webkit-slider-thumb{-webkit-appearance:none;width
     <!-- STATE B & C: WORKSPACE -->
     <section id="stateBC" class="workspace hide">
       <!-- LEFT RAIL -->
-      <aside class="rail" id="leftRail">
+      <aside class="rail collapsed-mobile" id="leftRail">
         <!-- State B: Rubric + Upload list -->
         <div id="railB" class="panel-float hide">
           <div class="row" style="justify-content:space-between;margin-bottom:8px">
@@ -575,8 +575,8 @@ function setUiState(next){
   $('#railC').classList.toggle('hide',next!=='C');
   $('#toolbarC').classList.toggle('hide',next!=='C');
   $('#toggleTrailBtn').classList.toggle('hide',next!=='C');
-  if(next==='B')$('#trailBox').classList.remove('hide');
-  if(next==='C'){renderSummary();moveThumb($('#vseg'),$('#vThumb'),$('#vseg button[aria-pressed=true]'));}
+  if(next==='B'){$('#trailBox').classList.remove('hide');$('#trail').classList.remove('hide');$('#toggleTrailBtn').textContent='Hide';}
+  if(next==='C'){$('#trail').classList.add('hide');$('#toggleTrailBtn').textContent='Show';renderSummary();moveThumb($('#vseg'),$('#vThumb'),$('#vseg button[aria-pressed=true]'));}
 }
 
 /* === TABS === */
@@ -1032,8 +1032,8 @@ $('#genPostBtn').onclick=async()=>{
   $('#postingOut').classList.remove('hide');
   $('#postingOut').innerHTML='<div class="panel-float meta">Drafting posting and ranking platforms...</div>';
   try{
-    const fd=new FormData();fd.append('jd',jd);if(rubric)fd.append('rubric',JSON.stringify(rubric));
-    const res=await fetch('/api/posting',{method:'POST',body:fd});if(!res.ok)throw new Error(await res.text());
+    const body=new URLSearchParams({jd:jd.replace(/\r\n/g,'\n')});if(rubric)body.append('rubric',JSON.stringify(rubric));
+    const res=await fetch('/api/posting',{method:'POST',body});if(!res.ok)throw new Error(await res.text());
     const p=await res.json();
     const postText=`${p.title}\n${p.salary_range||''}\n\n${p.summary}\n\nWhat you'll do\n${p.responsibilities.map(x=>'- '+x).join('\n')}\n\nWhat you bring\n${p.requirements.map(x=>'- '+x).join('\n')}\n\nNice to have\n${p.nice_to_have.map(x=>'- '+x).join('\n')}\n\nWhat we offer\n${p.benefits.map(x=>'- '+x).join('\n')}`;
     $('#postingOut').innerHTML=`
