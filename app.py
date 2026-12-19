@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 import db
-from demo_data import DEMO_CANDIDATES, DEMO_JD, DEMO_RESUMES, DEMO_RUBRIC
+from demo_data import DEMO_CANDIDATES, DEMO_JD, DEMO_POSTING, DEMO_RESUMES, DEMO_RUBRIC
 from llm import GROQ_FAST_MODEL, GROQ_STRONG_MODEL
 from models import Rubric
 from parsers import parse_upload
@@ -145,10 +145,12 @@ async def screen(
 
 
 @app.post("/api/posting")
-async def posting(jd: str = Form(...)):
+async def posting(jd: str = Form(...), rubric: Optional[str] = Form(None)):
     if not jd.strip():
         raise HTTPException(status_code=400, detail="Job description cannot be empty.")
-    return (await generate_posting(jd)).model_dump()
+    if not os.getenv("GROQ_API_KEY", "").strip() and jd.strip() == DEMO_JD.strip():
+        return DEMO_POSTING
+    return await generate_posting(jd, rubric or "")
 
 
 @app.post("/api/demo")

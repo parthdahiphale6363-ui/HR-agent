@@ -45,6 +45,7 @@ class Platform(BaseModel):
     name: str
     why: str
     fit: int = Field(ge=0, le=100, description="0-100 expected reach for this role")
+    tailored_copy: str = Field(default="", description="Short platform-tailored post (2-4 lines)")
 
 
 class Posting(BaseModel):
@@ -54,4 +55,8 @@ class Posting(BaseModel):
     requirements: List[str]
     nice_to_have: List[str]
     benefits: List[str]
+    salary_range: str = Field(default="[Compensation range: e.g. ₹20L–₹30L / yr]")
+    inclusive_language_notes: List[str] = Field(default_factory=list, description="Notes or fixes for inclusive language")
+    clarity_score: int = Field(default=80, ge=0, le=100, description="0-100 clarity and specificity score")
+    suggested_fixes: List[str] = Field(default_factory=list, description="Concrete fixes to improve clarity or attract better applicants")
     platforms: List[Platform]

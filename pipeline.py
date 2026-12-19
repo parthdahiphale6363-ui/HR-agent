@@ -62,11 +62,14 @@ SCORE_PROMPT = ChatPromptTemplate.from_messages([
 POSTING_PROMPT = ChatPromptTemplate.from_messages([
     (
         "system",
-        "You write job postings that attract strong candidates: plain, specific, no buzzword soup. "
-        "Recommend 4-5 platforms (e.g. LinkedIn, Naukri, Instahyre, Wellfound, Indeed, GitHub, "
-        "Internshala, company site) ranked by fit for THIS role and seniority, with a one-line reason each.",
+        "You write job postings that attract strong candidates: plain, specific, inclusive, no buzzword soup.\n"
+        "Include a salary_range placeholder if unstated, inclusive_language_notes, clarity_score (0-100), "
+        "and 2-3 suggested_fixes.\n"
+        "Recommend 4-6 platforms with role-, seniority-, and India-aware reasoning "
+        "(choose from Naukri, LinkedIn, Instahyre, Wellfound, Internshala for juniors, GitHub/HN for niche tech) "
+        "ranked by fit (0-100), and write a short 2-3 line tailored_copy for each platform.",
     ),
-    ("human", "{jd}"),
+    ("human", "JOB DESCRIPTION:\n{jd}\n\nRUBRIC KEYWORDS (if available):\n{rubric}"),
 ])
 
 
@@ -94,8 +97,55 @@ async def generate_rubric(jd: str) -> Rubric:
     return await invoke_with_retry(get_rubric_chain(), {"jd": jd[:8000]})
 
 
-async def generate_posting(jd: str) -> Posting:
-    return await invoke_with_retry(get_posting_chain(), {"jd": jd[:8000]})
+async def generate_posting(jd: str, rubric_json: str = "") -> Dict[str, Any]:
+    posting = await invoke_with_retry(
+        get_posting_chain(), {"jd": jd[:8000], "rubric": rubric_json[:2000] or "None"}
+    )
+    data = posting.model_dump()
+
+    # Deterministic inclusive-language check & rubric keyword coverage in Python
+    full_text = " ".join(
+        [data.get("title", ""), data.get("summary", "")]
+        + data.get("responsibilities", [])
+        + data.get("requirements", [])
+    ).lower()
+
+    biased_terms = [
+        ("rockstar", "Replace 'rockstar' with specific engineering impact."),
+        ("ninja", "Replace 'ninja' with concrete technical depth."),
+        ("guru", "Replace 'guru' with plain domain expertise."),
+        ("manpower", "Replace 'manpower' with 'team capacity' or 'staffing'."),
+        ("young and energetic", "Remove age-coded phrasing like 'young and energetic'."),
+        ("he/she", "Use 'they/you' instead of 'he/she'."),
+    ]
+    inc_notes = list(data.get("inclusive_language_notes") or [])
+    for term, fix in biased_terms:
+        if term in full_text and fix not in inc_notes:
+            inc_notes.append(fix)
+    if not inc_notes:
+        inc_notes.append("No exclusionary or gendered buzzwords detected.")
+    data["inclusive_language_notes"] = inc_notes
+
+    kw_cov = 100
+    missing_kw: List[str] = []
+    if rubric_json:
+        try:
+            r = Rubric.model_validate_json(rubric_json)
+            crit_words = [c.name.lower() for c in r.criteria]
+            matched_kw = 0
+            for cw in crit_words:
+                tokens = [t for t in cw.replace("&", " ").split() if len(t) > 2]
+                if any(t in full_text for t in tokens):
+                    matched_kw += 1
+                else:
+                    missing_kw.append(cw)
+            if crit_words:
+                kw_cov = round((matched_kw / len(crit_words)) * 100)
+        except Exception:
+            pass
+    data["keyword_coverage"] = kw_cov
+    data["missing_rubric_keywords"] = missing_kw
+    return data
 
 
 # ---------- LangGraph state ----------

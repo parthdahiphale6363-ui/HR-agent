@@ -318,15 +318,40 @@ function render(pulse){
 $('#post').onclick=async()=>{
   const jd=$('#jd').value.trim();if(!jd)return alert('Paste a job description first.');
   showTab('posting');$('#pout').innerHTML='<div class="empty">Writing the posting and picking where to publish it...</div>';$('#post').disabled=true;
-  try{const fd=new FormData();fd.append('jd',jd);const p=await (await fetch('/api/posting',{method:'POST',body:fd})).json();
-    const ul=a=>`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
-    window._post=`${p.title}\n\n${p.summary}\n\nWhat you'll do\n${p.responsibilities.map(x=>'- '+x).join('\n')}\n\nWhat you bring\n${p.requirements.map(x=>'- '+x).join('\n')}\n\nNice to have\n${p.nice_to_have.map(x=>'- '+x).join('\n')}\n\nWhat we offer\n${p.benefits.map(x=>'- '+x).join('\n')}`;
-    $('#pout').innerHTML=`<h3>${esc(p.title)}</h3><p>${esc(p.summary)}</p>
-     <h2>What you'll do</h2>${ul(p.responsibilities)}<h2>What you bring</h2>${ul(p.requirements)}
-     <h2>Nice to have</h2>${ul(p.nice_to_have)}<h2>What we offer</h2>${ul(p.benefits)}
-     <button class="btn" id="copy">Copy posting</button>
-     <h2 style="margin-top:22px">Where to publish</h2>${p.platforms.sort((a,b)=>b.fit-a.fit).map(x=>`<div class="plat"><b>${esc(x.name)}</b><div><div class="m"><i style="width:${x.fit}%"></i></div><span class="meta">${esc(x.why)}</span></div><span>${x.fit}%</span></div>`).join('')}`;
+  try{const fd=new FormData();fd.append('jd',jd);if(rubric)fd.append('rubric',JSON.stringify(rubric));
+    const res=await fetch('/api/posting',{method:'POST',body:fd});if(!res.ok)throw new Error(await res.text());
+    const p=await res.json();
+    const ul=a=>`<ul>${(a||[]).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+    window._post=`${p.title}\n${p.salary_range||''}\n\n${p.summary}\n\nWhat you'll do\n${p.responsibilities.map(x=>'- '+x).join('\n')}\n\nWhat you bring\n${p.requirements.map(x=>'- '+x).join('\n')}\n\nNice to have\n${p.nice_to_have.map(x=>'- '+x).join('\n')}\n\nWhat we offer\n${p.benefits.map(x=>'- '+x).join('\n')}`;
+    const inc=(p.inclusive_language_notes||[]).map(x=>`<span class="pill ok">${esc(x)}</span>`).join('');
+    const fixes=(p.suggested_fixes||[]).map(x=>`<li>${esc(x)}</li>`).join('');
+    $('#pout').innerHTML=`
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h3 style="margin:0">${esc(p.title)}</h3>
+        <div class="row" style="gap:8px">
+          <span class="vbadge ok">Clarity: ${p.clarity_score??85}/100</span>
+          <span class="vbadge ok">Rubric coverage: ${p.keyword_coverage??100}%</span>
+        </div>
+      </div>
+      <p class="meta"><b>Compensation:</b> ${esc(p.salary_range||'[Insert salary band]')}</p>
+      <p>${esc(p.summary)}</p>
+      <h2>What you'll do</h2>${ul(p.responsibilities)}
+      <h2>What you bring</h2>${ul(p.requirements)}
+      <h2>Nice to have</h2>${ul(p.nice_to_have)}
+      <h2>What we offer</h2>${ul(p.benefits)}
+      <h2>Inclusive language check</h2><div>${inc}</div>
+      ${fixes?`<h2 style="margin-top:12px">Suggested fixes</h2><ul>${fixes}</ul>`:''}
+      <button class="btn" id="copy" style="margin-top:10px">Copy full posting</button>
+      <h2 style="margin-top:22px">Where to publish</h2>
+      ${p.platforms.sort((a,b)=>b.fit-a.fit).map((x,i)=>`
+        <div style="border-top:1px solid var(--line);padding:10px 0">
+          <div class="plat"><b>${esc(x.name)}</b><div><div class="m"><i style="width:${x.fit}%"></i></div><span class="meta">${esc(x.why)}</span></div><span>${x.fit}%</span></div>
+          ${x.tailored_copy?`<div class="crit-item" style="margin-top:6px"><div class="row" style="justify-content:space-between"><span class="meta">${esc(x.tailored_copy)}</span><button class="btn-sm copy-plat" data-i="${i}" type="button">Copy blurb</button></div></div>`:''}
+        </div>`).join('')}`;
     $('#copy').onclick=e=>{navigator.clipboard.writeText(window._post);e.target.textContent='Copied'};
+    $('#pout').querySelectorAll('.copy-plat').forEach(b=>b.onclick=()=>{
+      const txt=p.platforms[+b.dataset.i].tailored_copy||'';navigator.clipboard.writeText(txt);b.textContent='Copied';
+    });
     const r=$('#pout').getBoundingClientRect();ripple(r.left+r.width/2,r.top+60,1.6);
   }catch(e){$('#pout').innerHTML='<div class="empty">Could not write the posting. Check the server log and your Groq key.</div>'}
   $('#post').disabled=false};

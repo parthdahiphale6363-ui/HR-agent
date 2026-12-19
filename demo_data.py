@@ -446,3 +446,69 @@ DEMO_CANDIDATES: List[Dict[str, Any]] = [
         ],
     },
 ]
+
+DEMO_POSTING: Dict[str, Any] = {
+    "title": "Senior Backend Engineer (Python)",
+    "summary": "Own our core Python APIs (FastAPI/Django) and PostgreSQL data layer on AWS. You will ship production services end to end, lead code reviews, and mentor junior engineers.",
+    "responsibilities": [
+        "Design, build, and operate high-throughput Python APIs using FastAPI or Django.",
+        "Model schemas, tune queries, and manage migrations in PostgreSQL.",
+        "Containerize and deploy services on AWS (ECS/EKS) with Docker.",
+        "Review pull requests, raise engineering standards, and mentor junior teammates.",
+    ],
+    "requirements": [
+        "4+ years of production backend engineering experience in Python.",
+        "Strong PostgreSQL skills (indexing, query planning, schema design).",
+        "Hands-on experience deploying Dockerized workloads on AWS.",
+    ],
+    "nice_to_have": [
+        "Event streaming or caching with Kafka or Redis.",
+        "Production LLM or ML pipeline integration.",
+    ],
+    "benefits": [
+        "Flexible hybrid work and async-friendly engineering culture.",
+        "Comprehensive health insurance and annual learning budget.",
+        "Competitive equity / ESOPs.",
+    ],
+    "salary_range": "[Compensation range: e.g. ₹24L–₹36L / yr + ESOPs]",
+    "inclusive_language_notes": ["No exclusionary or gendered buzzwords detected."],
+    "clarity_score": 92,
+    "keyword_coverage": 100,
+    "missing_rubric_keywords": [],
+    "suggested_fixes": [
+        "Replace the salary placeholder with a concrete band to increase senior response rate by ~30%.",
+        "Specify team size and on-call expectations.",
+    ],
+    "platforms": [
+        {
+            "name": "Instahyre",
+            "fit": 94,
+            "why": "High signal-to-noise for senior India backend talent actively interviewing at product companies.",
+            "tailored_copy": "Hiring Senior Backend Engineer (Python/FastAPI, Postgres, AWS) — 4+ yrs. Own core APIs end to end and mentor juniors. Apply for direct HM screen.",
+        },
+        {
+            "name": "LinkedIn",
+            "fit": 90,
+            "why": "Best reach for passive 4–7 yr backend engineers and referrals across Indian tech hubs.",
+            "tailored_copy": "We're looking for a Senior Backend Engineer (Python, PostgreSQL, AWS/Docker) to own production APIs and mentor a growing team. DM or apply directly.",
+        },
+        {
+            "name": "Wellfound",
+            "fit": 84,
+            "why": "Strong for startup-minded senior engineers who value end-to-end ownership.",
+            "tailored_copy": "Senior Backend Engineer (Python + FastAPI + AWS) — high ownership, zero bureaucracy, production scale. [Insert band + ESOPs].",
+        },
+        {
+            "name": "Naukri",
+            "fit": 78,
+            "why": "Broadest active candidate pool in India; filter tightly on FastAPI/PostgreSQL keywords.",
+            "tailored_copy": "Senior Python Backend Engineer (4-7 yrs) | FastAPI / Django, PostgreSQL, Docker, AWS | Hybrid/Bengaluru.",
+        },
+        {
+            "name": "GitHub / HN Who's Hiring",
+            "fit": 72,
+            "why": "Reaches builders interested in Kafka/Redis/LLM integration and open-source Python.",
+            "tailored_copy": "Hiring Senior Python/FastAPI Engineer (Postgres, AWS, Kafka/LLM nice-to-have). Remote/Hybrid India. Direct engineering interview.",
+        },
+    ],
+}
