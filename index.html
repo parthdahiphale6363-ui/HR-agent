@@ -99,7 +99,10 @@ textarea:focus,button:focus-visible,input:focus-visible,select:focus-visible{out
     <textarea id="jd" placeholder="Paste the job description here"></textarea>
     <div class="row" style="justify-content:space-between;margin-top:6px">
       <button class="link" id="sample" type="button">Use a sample job description</button>
-      <button class="btn-sm" id="buildRubric" type="button">Build rubric</button>
+      <div class="row" style="gap:6px">
+        <button class="btn-sm" id="demoBtn" type="button">Try demo (12 resumes)</button>
+        <button class="btn-sm" id="buildRubric" type="button">Build rubric</button>
+      </div>
     </div>
     <div id="rubricBox" class="rubric-box hide">
       <div class="row" style="justify-content:space-between;margin-bottom:8px">
@@ -230,19 +233,33 @@ $('#go').onclick=async()=>{
   if(rubric)fd.append('rubric',JSON.stringify(rubric));
   try{
     const res=await fetch('/api/screen',{method:'POST',body:fd});if(!res.ok)throw new Error(await res.text());
-    const rd=res.body.getReader(),dec=new TextDecoder();let buf='';
-    for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
-      let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
-        const m=JSON.parse(line);
-        if(m.type==='step')step(m);
-        else if(m.type==='rubric'){rubric=m.rubric;renderRubric()}
-        else if(m.type==='candidate'){
-          const idx=cands.findIndex(x=>x.file===m.candidate.file);
-          if(idx>=0)cands[idx]=m.candidate;else cands.push(m.candidate);
-          buildChips();render(true);
-        }}}
+    await readNdjson(res);
   }catch(e){step({title:'Something went wrong',detail:String(e.message||e).slice(0,200)})}
   $('#go').disabled=false};
+
+async function readNdjson(res){
+  const rd=res.body.getReader(),dec=new TextDecoder();let buf='';
+  for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
+    let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
+      const m=JSON.parse(line);
+      if(m.type==='demo_init'){$('#jd').value=m.jd;rubric=m.rubric;renderRubric();$('#fcount').textContent=m.resume_count+' demo resumes'}
+      else if(m.type==='step')step(m);
+      else if(m.type==='rubric'){rubric=m.rubric;renderRubric()}
+      else if(m.type==='candidate'){
+        const idx=cands.findIndex(x=>x.file===m.candidate.file);
+        if(idx>=0)cands[idx]=m.candidate;else cands.push(m.candidate);
+        buildChips();render(true);
+      }}}
+}
+
+$('#demoBtn').onclick=async()=>{
+  cands=[];render();showTab('short');$('#trail').innerHTML='';$('#prog').style.width='0';$('#trailBox').classList.remove('hide');$('#demoBtn').disabled=true;
+  try{
+    const res=await fetch('/api/demo',{method:'POST'});if(!res.ok)throw new Error(await res.text());
+    await readNdjson(res);
+  }catch(e){step({title:'Demo failed',detail:String(e.message||e).slice(0,200)})}
+  $('#demoBtn').disabled=false;
+};
 
 /* filters */
 function buildChips(){const n={};cands.forEach(c=>c.skills.forEach(s=>{s=s.toLowerCase();n[s]=(n[s]||0)+1}));
