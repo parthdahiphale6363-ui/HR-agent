@@ -38,6 +38,7 @@ class ScoringOutput(BaseModel):
     missing: List[str] = Field(default_factory=list, description="Must-haves with no evidence")
     red_flags: List[str] = Field(default_factory=list, description="Gaps, vague claims, or inconsistencies; empty if none")
     reasoning: str = Field(description="2-3 sentences citing concrete evidence from the resume")
+    interview_questions: List[str] = Field(default_factory=list, description="3 tailored interview questions probing gaps or verifying claimed impact")
 
 
 class Platform(BaseModel):

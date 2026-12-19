@@ -1,5 +1,4 @@
 import asyncio
-import io
 import json
 import os
 from typing import List, Optional
@@ -7,29 +6,26 @@ from typing import List, Optional
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
-from pypdf import PdfReader
+from pydantic import BaseModel
 
+import db
+from demo_data import DEMO_CANDIDATES, DEMO_JD, DEMO_RESUMES, DEMO_RUBRIC
 from llm import GROQ_FAST_MODEL, GROQ_STRONG_MODEL
 from models import Rubric
+from parsers import parse_upload
 from pipeline import SCREENING_GRAPH, generate_posting, generate_rubric
-from demo_data import DEMO_CANDIDATES, DEMO_JD, DEMO_RESUMES, DEMO_RUBRIC
 
 load_dotenv()
 app = FastAPI(title="Millpond HR Agent")
 
 
-def read_resume_bytes(name: str, data: bytes) -> str:
-    if name.lower().endswith(".pdf"):
-        try:
-            reader = PdfReader(io.BytesIO(data))
-            return "\n".join((p.extract_text() or "") for p in reader.pages)
-        except Exception:
-            return ""
-    return data.decode("utf-8", errors="ignore")
-
-
 def ev(t: str, **k) -> str:
     return json.dumps({"type": t, **k}) + "\n"
+
+
+class CandidateMetaUpdate(BaseModel):
+    status: Optional[str] = None
+    notes: Optional[str] = None
 
 
 @app.get("/api/health")
@@ -56,10 +52,10 @@ async def screen(
     resumes: List[UploadFile] = File(...),
     rubric: Optional[str] = Form(None),
 ):
-    docs = [
-        {"file": r.filename or f"resume_{idx}.txt", "text": read_resume_bytes(r.filename or "", await r.read())}
-        for idx, r in enumerate(resumes)
-    ]
+    docs = []
+    for idx, r in enumerate(resumes):
+        raw = await r.read()
+        docs.extend(parse_upload(r.filename or f"resume_{idx}.txt", raw))
 
     parsed_rubric: Optional[Rubric] = None
     if rubric and rubric.strip():
@@ -70,8 +66,11 @@ async def screen(
 
     async def run():
         queue: asyncio.Queue[Optional[str]] = asyncio.Queue()
+        session_holder = {"id": None}
 
         async def emit(payload: dict):
+            if payload.get("type") == "candidate" and session_holder["id"]:
+                db.upsert_candidate(session_holder["id"], payload["candidate"])
             await queue.put(json.dumps(payload) + "\n")
 
         async def execute_graph():
@@ -105,6 +104,10 @@ async def screen(
                             "progress": 0.08,
                         }
                     )
+
+                sid = db.create_session(active_rubric.title, jd, active_rubric.model_dump())
+                session_holder["id"] = sid
+                await emit({"type": "session", "session_id": sid})
 
                 await SCREENING_GRAPH.ainvoke(
                     {
@@ -150,7 +153,10 @@ async def posting(jd: str = Form(...)):
 
 @app.post("/api/demo")
 async def demo():
+    sid = db.create_session(DEMO_RUBRIC["title"] + " (Demo)", DEMO_JD, DEMO_RUBRIC)
+
     async def run():
+        yield ev("session", session_id=sid)
         yield ev("demo_init", jd=DEMO_JD, rubric=DEMO_RUBRIC, resume_count=len(DEMO_RESUMES))
         yield ev(
             "step",
@@ -161,13 +167,14 @@ async def demo():
         await asyncio.sleep(0.08)
         yield ev(
             "step",
-            title="Skipped scanned PDF: scanned_resume_scan.pdf",
+            title="Scanned PDF detected: scanned_resume_scan.pdf",
             detail="No selectable text found (image-only PDF detected).",
             progress=0.12,
         )
         total = len(DEMO_CANDIDATES)
         for idx, cand in enumerate(DEMO_CANDIDATES, start=1):
-            await asyncio.sleep(0.07)
+            await asyncio.sleep(0.06)
+            db.upsert_candidate(sid, cand)
             yield ev("candidate", candidate=cand)
             yield ev(
                 "step",
@@ -185,6 +192,27 @@ async def demo():
         yield ev("done")
 
     return StreamingResponse(run(), media_type="application/x-ndjson")
+
+
+@app.get("/api/sessions")
+def get_sessions():
+    return db.list_sessions()
+
+
+@app.get("/api/sessions/{session_id}")
+def get_session_detail(session_id: str):
+    sess = db.get_session(session_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    return sess
+
+
+@app.patch("/api/sessions/{session_id}/candidates/{file_name}")
+def update_candidate(session_id: str, file_name: str, body: CandidateMetaUpdate):
+    ok = db.update_candidate_meta(session_id, file_name, status=body.status, notes=body.notes)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Candidate not found in session.")
+    return {"ok": True}
 
 
 @app.get("/")

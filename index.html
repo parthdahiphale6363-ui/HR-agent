@@ -112,8 +112,8 @@ textarea:focus,button:focus-visible,input:focus-visible,select:focus-visible{out
       <div id="rubricRows"></div>
       <button class="link" id="addCrit" type="button" style="font-size:13px">+ Add criterion</button>
     </div>
-    <div class="drop" id="drop" tabindex="0" role="button">Drop resumes here (PDF or TXT) or click to choose<br><small id="fcount"></small></div>
-    <input id="file" type="file" accept=".pdf,.txt" multiple hidden>
+    <div class="drop" id="drop" tabindex="0" role="button">Drop resumes here (PDF, DOCX, TXT or ZIP) or click to choose<br><small id="fcount"></small></div>
+    <input id="file" type="file" accept=".pdf,.docx,.txt,.zip" multiple hidden>
     <div class="row" style="margin-top:14px">
       <button class="btn" id="go">Screen resumes</button>
       <button class="btn" id="post" style="background:var(--lotus)">Write job posting</button>
@@ -170,7 +170,7 @@ if(!matchMedia('(prefers-reduced-motion:reduce)').matches)(function loop(){
 
 /* ---------- state ---------- */
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-let files=[],cands=[],rubric=null,F={v:'all',min:0,exp:0,skills:new Set(),sort:'score',q:''};
+let files=[],cands=[],rubric=null,sessionId=localStorage.getItem('millpond_sid')||null,F={v:'all',min:0,exp:0,skills:new Set(),sort:'score',q:''};
 const SAMPLE=`Senior Backend Engineer (Python)\n\nWe need an engineer with 4+ years building production APIs in Python (FastAPI or Django), strong SQL (PostgreSQL), and experience deploying on AWS with Docker. You will own services end to end, review code, and mentor juniors. Nice to have: Kafka, Redis, LLM or ML integration experience.`;
 $('#sample').onclick=()=>{$('#jd').value=SAMPLE;rubric=null;$('#rubricBox').classList.add('hide');ripple(innerWidth/2,200,1.4)};
 
@@ -242,7 +242,8 @@ async function readNdjson(res){
   for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
     let i;while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
       const m=JSON.parse(line);
-      if(m.type==='demo_init'){$('#jd').value=m.jd;rubric=m.rubric;renderRubric();$('#fcount').textContent=m.resume_count+' demo resumes'}
+      if(m.type==='session'){sessionId=m.session_id;localStorage.setItem('millpond_sid',sessionId)}
+      else if(m.type==='demo_init'){$('#jd').value=m.jd;rubric=m.rubric;renderRubric();$('#fcount').textContent=m.resume_count+' demo resumes'}
       else if(m.type==='step')step(m);
       else if(m.type==='rubric'){rubric=m.rubric;renderRubric()}
       else if(m.type==='candidate'){
@@ -251,6 +252,16 @@ async function readNdjson(res){
         buildChips();render(true);
       }}}
 }
+
+(async function restoreSession(){
+  if(!sessionId)return;
+  try{const res=await fetch('/api/sessions/'+encodeURIComponent(sessionId));if(!res.ok)return;
+    const s=await res.json();
+    if(s.jd)$('#jd').value=s.jd;
+    if(s.rubric){rubric=s.rubric;renderRubric()}
+    if(s.candidates&&s.candidates.length){cands=s.candidates;buildChips();render()}
+  }catch(_){}
+})();
 
 $('#demoBtn').onclick=async()=>{
   cands=[];render();showTab('short');$('#trail').innerHTML='';$('#prog').style.width='0';$('#trailBox').classList.remove('hide');$('#demoBtn').disabled=true;
@@ -281,6 +292,9 @@ function render(pulse){
     const vc=c.verified_evidence_count??0,tc=c.total_criteria??0;
     const vBadge=tc?`<span class="vbadge ${vc>0?'ok':'warn'}">${vc>0?`Verified evidence (${vc}/${tc})`:'Unverified'}</span>`:'';
     const tierBadge=c.pass_tier==='deep'?'<span class="vbadge ok">Deep review</span>':'';
+    const revBadge=c.needs_human_review?'<span class="vbadge warn">Needs human review</span>':'';
+    const injBadge=c.injection_flagged?'<span class="vbadge warn">Injection flagged</span>':'';
+    const dupBadge=c.duplicate_of?`<span class="vbadge warn">Duplicate of ${esc(c.duplicate_of)}</span>`:'';
     const crits=(c.criteria_scores||[]).map(cs=>`
       <div class="crit-item">
         <div class="crit-head"><span>${esc(cs.criterion)}</span><span>${cs.score}/10 <span class="vbadge ${cs.verified?'ok':'warn'}">${cs.verified?'Verified':'Unverified'}</span></span></div>
@@ -290,7 +304,7 @@ function render(pulse){
     return `
   <details class="cand ${c.verdict}" data-f="${esc(c.file)}" ${open.has(c.file)?'open':''} style="${pulse?'':'animation:none'}">
    <summary><div class="ring" style="--p:${c.score}"><span>${c.score}</span></div>
-    <div><div class="name">${esc(c.name)}${vBadge}${tierBadge}</div><div class="meta">${c.years_experience} yrs${c.email?' · '+esc(c.email):''}</div></div>
+    <div><div class="name">${esc(c.name)}${vBadge}${tierBadge}${revBadge}${injBadge}${dupBadge}</div><div class="meta">${c.years_experience} yrs${c.location?' · '+esc(c.location):''}${c.notice_period?' · Notice: '+esc(c.notice_period):''}${c.confidence?' · Confidence: '+esc(c.confidence):''}</div></div>
     <span class="tag">${c.verdict}</span></summary>
    <div class="body"><p>${esc(c.reasoning)}</p>
     ${crits?`<h4>Rubric breakdown</h4><div class="crit-list">${crits}</div>`:''}

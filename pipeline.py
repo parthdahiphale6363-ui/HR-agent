@@ -13,7 +13,13 @@ from llm import (
     truncate_for_tokens,
 )
 from models import CandidateProfile, Posting, Rubric, ScoringOutput
-from security import compute_weighted_score, verify_evidence_quote
+from security import (
+    compute_weighted_score,
+    detect_duplicates,
+    detect_prompt_injection,
+    redact_resume,
+    verify_evidence_quote,
+)
 
 
 # ---------- prompts & chains ----------
@@ -44,6 +50,7 @@ SCORE_PROMPT = ChatPromptTemplate.from_messages([
         "For EACH criterion in the rubric, give a 0-10 score based ONLY on concrete evidence "
         "(projects, roles, measurable outcomes) — not bare keyword lists.\n"
         "Include an exact verbatim quote from the resume for each criterion (or empty string if none). "
+        "Also generate 3 tailored interview_questions that probe gaps or verify claimed impact. "
         "Be specific and concise.",
     ),
     (
@@ -98,8 +105,8 @@ EmitFn = Callable[[Dict[str, Any]], Coroutine[Any, Any, None]]
 class ScreenState(TypedDict, total=False):
     jd: str
     rubric: Rubric
-    docs: List[Dict[str, str]]  # [{"file": ..., "text": ...}]
-    valid_docs: List[Dict[str, str]]
+    docs: List[Dict[str, Any]]  # [{"file": ..., "text": ..., "scanned": ..., "warning": ...}]
+    valid_docs: List[Dict[str, Any]]
     candidates: List[Dict[str, Any]]
     top_ranked: List[Dict[str, Any]]
     emit: EmitFn
@@ -112,6 +119,8 @@ def _verify_and_assemble(
     scoring: ScoringOutput,
     rubric: Rubric,
     pass_label: str,
+    injection_hits: List[str],
+    redactions: List[str],
 ) -> Dict[str, Any]:
     verified_criteria = []
     verified_count = 0
@@ -130,6 +139,20 @@ def _verify_and_assemble(
         )
 
     final_score, verdict = compute_weighted_score(verified_criteria, rubric)
+    total_criteria = len(verified_criteria)
+    red_flags = list(scoring.red_flags or [])
+    if injection_hits:
+        red_flags.insert(0, f"Prompt-injection attempt detected ({len(injection_hits)} pattern(s)); ignored during scoring.")
+
+    thin_evidence = total_criteria > 0 and verified_count < max(1, total_criteria // 2)
+    needs_human_review = bool(injection_hits or thin_evidence or len(raw_text.strip()) < 150)
+    if total_criteria == 0 or thin_evidence:
+        confidence = "low"
+    elif verified_count >= total_criteria - 1 and not injection_hits:
+        confidence = "high"
+    else:
+        confidence = "medium"
+
     return {
         "file": fname,
         "name": profile.name or fname,
@@ -140,19 +163,27 @@ def _verify_and_assemble(
         "skills": [s.lower() for s in profile.skills],
         "score": final_score,
         "verdict": verdict,
+        "confidence": confidence,
+        "needs_human_review": needs_human_review,
+        "injection_flagged": bool(injection_hits),
+        "redactions_applied": redactions,
+        "duplicate_of": "",
         "reasoning": scoring.reasoning,
         "matched": scoring.matched,
         "missing": scoring.missing,
-        "red_flags": scoring.red_flags,
+        "red_flags": red_flags,
+        "interview_questions": scoring.interview_questions[:3],
         "criteria_scores": verified_criteria,
         "verified_evidence_count": verified_count,
-        "total_criteria": len(verified_criteria),
+        "total_criteria": total_criteria,
         "pass_tier": pass_label,
+        "status": "unreviewed",
+        "notes": "",
     }
 
 
 async def _extract_and_score_one(
-    doc: Dict[str, str],
+    doc: Dict[str, Any],
     rubric: Rubric,
     rubric_json: str,
     mode: str,  # "triage" or "deep"
@@ -160,7 +191,7 @@ async def _extract_and_score_one(
 ) -> Dict[str, Any]:
     fname = doc["file"]
     raw_text = doc["text"]
-    trimmed = truncate_for_tokens(raw_text, 9000)
+    trimmed_raw = truncate_for_tokens(raw_text, 9000)
 
     async def on_wait(delay: int, attempt: int):
         await emit(
@@ -176,48 +207,55 @@ async def _extract_and_score_one(
     prof_dict = get_cached(prof_key)
     if prof_dict is None:
         prof_obj = await invoke_with_retry(
-            get_profile_chain(), {"resume": trimmed}, on_wait=on_wait
+            get_profile_chain(), {"resume": trimmed_raw}, on_wait=on_wait
         )
         prof_dict = prof_obj.model_dump()
         set_cached(prof_key, prof_dict)
     profile = CandidateProfile(**prof_dict)
 
-    # 2. Score (cached per mode + rubric)
-    score_key = make_cache_key(mode, raw_text, rubric_json)
+    # 2. Bias redaction + prompt-injection check before scoring
+    injection_flagged, injection_hits = detect_prompt_injection(raw_text)
+    redacted_text, redactions = redact_resume(raw_text, rubric_json, profile.name)
+    trimmed_redacted = truncate_for_tokens(redacted_text, 9000)
+
+    # 3. Score redacted resume (cached per mode + rubric)
+    score_key = make_cache_key(mode, redacted_text, rubric_json)
     score_dict = get_cached(score_key)
     if score_dict is None:
         chain = get_deep_score_chain() if mode == "deep" else get_triage_chain()
         score_obj = await invoke_with_retry(
-            chain, {"rubric": rubric_json, "resume": trimmed}, on_wait=on_wait
+            chain, {"rubric": rubric_json, "resume": trimmed_redacted}, on_wait=on_wait
         )
         score_dict = score_obj.model_dump()
         set_cached(score_key, score_dict)
     scoring = ScoringOutput(**score_dict)
 
-    return _verify_and_assemble(fname, raw_text, profile, scoring, rubric, mode)
+    return _verify_and_assemble(
+        fname, raw_text, profile, scoring, rubric, mode, injection_hits, redactions
+    )
 
 
 # ---------- LangGraph nodes ----------
 async def parse_node(state: ScreenState) -> ScreenState:
     emit = state["emit"]
     docs = state.get("docs", [])
-    valid: List[Dict[str, str]] = []
+    valid: List[Dict[str, Any]] = []
     for d in docs:
         if (d.get("text") or "").strip():
             valid.append(d)
         else:
-            await emit(
-                {
-                    "type": "step",
-                    "title": f"Skipped empty file: {d.get('file', 'unknown')}",
-                    "detail": "No readable text found in this file.",
-                }
+            warn = d.get("warning") or "No readable text found in this file."
+            title = (
+                f"Scanned PDF detected: {d.get('file', 'unknown')}"
+                if d.get("scanned")
+                else f"Skipped unreadable file: {d.get('file', 'unknown')}"
             )
+            await emit({"type": "step", "title": title, "detail": warn})
     await emit(
         {
             "type": "step",
             "title": f"Parsed {len(valid)} of {len(docs)} resumes",
-            "detail": "Pass 1: fast model triages every resume against your rubric.",
+            "detail": "Redacting PII/demographics for bias safety, then triaging with the fast model.",
             "progress": 0.1,
         }
     )
@@ -329,6 +367,26 @@ async def rescore_top10_node(state: ScreenState) -> ScreenState:
     return {"candidates": list(by_file.values())}
 
 
+async def detect_duplicates_node(state: ScreenState) -> ScreenState:
+    emit = state["emit"]
+    candidates = state.get("candidates", [])
+    raw_texts = {d["file"]: d.get("text", "") for d in state.get("valid_docs", [])}
+    detect_duplicates(candidates, raw_texts)
+    dups = [c for c in candidates if c.get("duplicate_of")]
+    for d in dups:
+        await emit({"type": "candidate", "candidate": d})
+    if dups:
+        await emit(
+            {
+                "type": "step",
+                "title": f"Flagged {len(dups)} possible duplicate(s)",
+                "detail": ", ".join(f"{d['name']} -> {d['duplicate_of']}" for d in dups),
+                "progress": 0.97,
+            }
+        )
+    return {"candidates": candidates}
+
+
 async def rank_node(state: ScreenState) -> ScreenState:
     emit = state["emit"]
     candidates = sorted(state.get("candidates", []), key=lambda c: -c["score"])
@@ -354,12 +412,14 @@ def build_screening_graph():
     g.add_node("parse", parse_node)
     g.add_node("triage", triage_node)
     g.add_node("rescore_top10", rescore_top10_node)
+    g.add_node("detect_duplicates", detect_duplicates_node)
     g.add_node("rank", rank_node)
 
     g.add_edge(START, "parse")
     g.add_edge("parse", "triage")
     g.add_edge("triage", "rescore_top10")
-    g.add_edge("rescore_top10", "rank")
+    g.add_edge("rescore_top10", "detect_duplicates")
+    g.add_edge("detect_duplicates", "rank")
     g.add_edge("rank", END)
     return g.compile()
 
