@@ -42,12 +42,17 @@ class ScoringOutput(BaseModel):
 
 
 class CombinedScoreOutput(ScoringOutput):
+    file: str = Field(default="", description="Exact file identifier provided in the resume header")
     name: str = Field(default="Unknown Candidate")
     email: str = ""
     location: str = ""
     notice_period: str = ""
     years_experience: float = Field(default=0.0, ge=0.0)
     skills: List[str] = Field(default_factory=list, description="Lowercase skills found in resume")
+
+
+class BatchTriageOutput(BaseModel):
+    results: List[CombinedScoreOutput]
 
 
 class Platform(BaseModel):
