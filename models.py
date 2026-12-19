@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 class RubricCriterion(BaseModel):
     name: str = Field(description="Short criterion name, e.g. 'Python & FastAPI'")
-    weight: int = Field(default=5, ge=1, le=10, description="Importance weight 1-10")
+    weight: int = Field(default=5, ge=1, le=100, description="Importance weight 1-100")
     category: Literal["must_have", "nice_to_have"] = "must_have"
     description: str = Field(default="", description="What counts as strong evidence")
 
