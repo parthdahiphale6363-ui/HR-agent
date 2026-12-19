@@ -1,6 +1,7 @@
 import io
 import os
 import posixpath
+import re
 import zipfile
 from typing import Any, Dict, List
 
@@ -12,21 +13,49 @@ MAX_ZIP_FILES = 60
 MAX_ZIP_UNCOMPRESSED = 50 * 1024 * 1024  # 50 MB total uncompressed
 ALLOWED_EXTS = {".pdf", ".docx", ".txt", ".md"}
 
+_CTRL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 
-def _parse_pdf(data: bytes) -> Dict[str, Any]:
+
+def _clean_text(text: str) -> str:
+    return _CTRL_RE.sub(" ", text or "").strip()
+
+
+def _parse_pdf_docs(filename: str, data: bytes) -> List[Dict[str, Any]]:
     try:
         reader = PdfReader(io.BytesIO(data))
-        pages_text = [(p.extract_text() or "") for p in reader.pages]
-        text = "\n".join(pages_text).strip()
-        if len(text) < 40:
-            return {
-                "text": text,
-                "scanned": True,
-                "warning": "Scanned or image-only PDF detected (no selectable text found).",
-            }
-        return {"text": text, "scanned": False, "warning": ""}
+        pages_text = [_clean_text(p.extract_text() or "") for p in reader.pages]
+        full_text = "\n".join(pages_text).strip()
+        if len(full_text) < 40:
+            return [
+                {
+                    "file": filename,
+                    "text": full_text,
+                    "scanned": True,
+                    "warning": "Scanned or image-only PDF detected (no selectable text found).",
+                }
+            ]
+
+        # Detect multi-resume PDF packets (e.g. 20-page dataset where each page has a distinct email)
+        if len(pages_text) >= 2:
+            page_emails = [_EMAIL_RE.findall(pt) for pt in pages_text]
+            pages_with_email = sum(1 for ems in page_emails if ems)
+            distinct_emails = {em.lower() for ems in page_emails for em in ems}
+            if pages_with_email >= max(2, len(pages_text) // 2) and len(distinct_emails) >= 2:
+                return [
+                    {
+                        "file": f"{filename} [Page {idx}]",
+                        "text": pt,
+                        "scanned": False,
+                        "warning": "",
+                    }
+                    for idx, pt in enumerate(pages_text, start=1)
+                    if pt.strip()
+                ]
+
+        return [{"file": filename, "text": full_text, "scanned": False, "warning": ""}]
     except Exception as exc:
-        return {"text": "", "scanned": False, "warning": f"Could not read PDF: {str(exc)[:120]}"}
+        return [{"file": filename, "text": "", "scanned": False, "warning": f"Could not read PDF: {str(exc)[:120]}"}]
 
 
 def _parse_docx(data: bytes) -> Dict[str, Any]:
@@ -46,25 +75,27 @@ def _parse_docx(data: bytes) -> Dict[str, Any]:
         return {"text": "", "scanned": False, "warning": f"Could not read DOCX: {str(exc)[:120]}"}
 
 
-def _parse_single(filename: str, data: bytes) -> Dict[str, Any]:
+def _parse_single(filename: str, data: bytes) -> List[Dict[str, Any]]:
     if len(data) > MAX_FILE_BYTES:
-        return {
-            "file": filename,
-            "text": "",
-            "scanned": False,
-            "warning": f"File exceeds {MAX_FILE_BYTES // (1024 * 1024)} MB limit.",
-        }
+        return [
+            {
+                "file": filename,
+                "text": "",
+                "scanned": False,
+                "warning": f"File exceeds {MAX_FILE_BYTES // (1024 * 1024)} MB limit.",
+            }
+        ]
     ext = os.path.splitext(filename.lower())[1]
     if ext == ".pdf":
-        res = _parse_pdf(data)
+        return _parse_pdf_docs(filename, data)
     elif ext == ".docx":
         res = _parse_docx(data)
     elif ext in {".txt", ".md"}:
-        text = data.decode("utf-8", errors="ignore").strip()
+        text = _clean_text(data.decode("utf-8", errors="ignore"))
         res = {"text": text, "scanned": False, "warning": "" if text else "Empty text file."}
     else:
         res = {"text": "", "scanned": False, "warning": f"Unsupported file type '{ext or 'unknown'}'."}
-    return {"file": filename, **res}
+    return [{"file": filename, **res}]
 
 
 def _is_safe_zip_member(member_name: str) -> bool:
@@ -101,7 +132,7 @@ def parse_upload(filename: str, data: bytes) -> List[Dict[str, Any]]:
 
     ext = os.path.splitext(fname.lower())[1]
     if ext != ".zip":
-        return [_parse_single(fname, data)]
+        return _parse_single(fname, data)
 
     results: List[Dict[str, Any]] = []
     try:
@@ -148,7 +179,7 @@ def parse_upload(filename: str, data: bytes) -> List[Dict[str, Any]]:
                     break
                 try:
                     member_bytes = zf.read(info.filename)
-                    results.append(_parse_single(posixpath.basename(info.filename), member_bytes))
+                    results.extend(_parse_single(posixpath.basename(info.filename), member_bytes))
                 except Exception as exc:
                     results.append(
                         {
