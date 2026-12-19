@@ -1,0 +1,173 @@
+import asyncio
+import hashlib
+import json
+import os
+import random
+import sqlite3
+from typing import Any, Awaitable, Callable, Optional, Type
+
+from dotenv import load_dotenv
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_groq import ChatGroq
+from pydantic import BaseModel
+
+load_dotenv()
+
+GROQ_STRONG_MODEL = os.getenv("GROQ_STRONG_MODEL", os.getenv("SMART_MODEL", "llama-3.3-70b-versatile"))
+GROQ_FAST_MODEL = os.getenv("GROQ_FAST_MODEL", os.getenv("SCORE_MODEL", "llama-3.1-8b-instant"))
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.0-flash")
+
+# Max 2 concurrent LLM calls to stay under free-tier rate limits
+LLM_SEMAPHORE = asyncio.Semaphore(2)
+
+CACHE_DB_PATH = os.getenv("MILLPOND_DB", "millpond.db")
+
+
+def _init_cache_table() -> None:
+    with sqlite3.connect(CACHE_DB_PATH) as conn:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS llm_cache (
+                cache_key TEXT PRIMARY KEY,
+                payload_json TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+
+
+_init_cache_table()
+
+
+def make_cache_key(kind: str, resume_text: str, rubric_json: str) -> str:
+    h = hashlib.sha256()
+    h.update(kind.encode("utf-8"))
+    h.update(b":")
+    h.update(rubric_json.encode("utf-8"))
+    h.update(b":")
+    h.update(resume_text.encode("utf-8"))
+    return h.hexdigest()
+
+
+def get_cached(cache_key: str) -> Optional[dict]:
+    try:
+        with sqlite3.connect(CACHE_DB_PATH) as conn:
+            row = conn.execute(
+                "SELECT payload_json FROM llm_cache WHERE cache_key = ?", (cache_key,)
+            ).fetchone()
+            if row:
+                return json.loads(row[0])
+    except Exception:
+        return None
+    return None
+
+
+def set_cached(cache_key: str, data: dict) -> None:
+    try:
+        with sqlite3.connect(CACHE_DB_PATH) as conn:
+            conn.execute(
+                "INSERT OR REPLACE INTO llm_cache (cache_key, payload_json) VALUES (?, ?)",
+                (cache_key, json.dumps(data)),
+            )
+    except Exception:
+        pass
+
+
+def truncate_for_tokens(text: str, max_chars: int = 9000) -> str:
+    """Token-aware truncation preserving head (summary/recent) and tail (skills/education)."""
+    text = (text or "").strip()
+    if len(text) <= max_chars:
+        return text
+    head = int(max_chars * 0.7)
+    tail = max_chars - head - 40
+    return text[:head] + "\n\n...[truncated for length]...\n\n" + text[-tail:]
+
+
+def _make_groq(model_name: str, temperature: float = 0.1) -> ChatGroq:
+    return ChatGroq(
+        model=model_name,
+        temperature=temperature,
+        max_retries=1,  # We handle 429 exponential backoff + fallbacks explicitly
+    )
+
+
+def _make_gemini(temperature: float = 0.1) -> Optional[Any]:
+    gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
+    if not gemini_key:
+        return None
+    try:
+        from langchain_google_genai import ChatGoogleGenerativeAI
+
+        return ChatGoogleGenerativeAI(
+            model=GEMINI_FALLBACK_MODEL,
+            google_api_key=gemini_key,
+            temperature=temperature,
+        )
+    except Exception:
+        return None
+
+
+def build_structured_chain(
+    prompt: ChatPromptTemplate,
+    schema: Type[BaseModel],
+    prefer: str = "strong",
+    temperature: float = 0.1,
+):
+    """
+    Build a structured-output chain where .with_structured_output(schema)
+    is applied to EACH model BEFORE .with_fallbacks(), ensuring every
+    fallback returns valid Pydantic schema output.
+    """
+    strong_structured = _make_groq(GROQ_STRONG_MODEL, temperature).with_structured_output(schema)
+    fast_structured = _make_groq(GROQ_FAST_MODEL, temperature).with_structured_output(schema)
+    gemini_raw = _make_gemini(temperature)
+    gemini_structured = gemini_raw.with_structured_output(schema) if gemini_raw is not None else None
+
+    if prefer == "fast":
+        primary = fast_structured
+        fallbacks = [strong_structured]
+    else:
+        primary = strong_structured
+        fallbacks = [fast_structured]
+
+    if gemini_structured is not None:
+        fallbacks.append(gemini_structured)
+
+    return prompt | primary.with_fallbacks(fallbacks)
+
+
+def _is_rate_limit_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    return "429" in msg or "rate limit" in msg or "rate_limit" in msg or "quota" in msg or "too many requests" in msg
+
+
+async def invoke_with_retry(
+    chain: Any,
+    payload: dict,
+    on_wait: Optional[Callable[[int, int], Awaitable[None]]] = None,
+    max_attempts: int = 4,
+) -> BaseModel:
+    """
+    Invoke a structured chain under the global concurrency semaphore with
+    exponential backoff on 429s and a retry on malformed output.
+    """
+    last_exc: Optional[Exception] = None
+    for attempt in range(max_attempts):
+        try:
+            async with LLM_SEMAPHORE:
+                return await chain.ainvoke(payload)
+        except Exception as exc:
+            last_exc = exc
+            if _is_rate_limit_error(exc) and attempt < max_attempts - 1:
+                delay = min(16, int((2 ** attempt) + random.uniform(0.5, 1.5)))
+                if on_wait is not None:
+                    await on_wait(delay, attempt + 1)
+                await asyncio.sleep(delay)
+                continue
+            if attempt < max_attempts - 1:
+                # Brief retry for transient network or malformed structured output
+                await asyncio.sleep(0.6)
+                continue
+            raise
+    assert last_exc is not None
+    raise last_exc
