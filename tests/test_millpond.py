@@ -313,3 +313,188 @@ def test_api_xss_and_no_key_leakage():
     sid = next(e["session_id"] for e in evs if e["type"] == "session")
     assert client.get(f"/api/sessions/{sid}/export/csv").status_code == 200
     assert client.get(f"/api/sessions/{sid}/export/pdf").content.startswith(b"%PDF")
+
+
+def test_csv_formula_injection_escaped():
+    import db as _db
+    sid = _db.create_session("Formula Test", "JD", DEMO_RUBRIC)
+    _db.upsert_candidate(sid, {
+        "file": "evil.txt",
+        "name": "=CMD|' /C calc'!A0",
+        "email": "e@x.com",
+        "score": 10,
+        "verdict": "reject",
+        "reasoning": "+1+1",
+        "red_flags": ["@SUM(A1:A2)"],
+        "notes": "-danger",
+    })
+    client = TestClient(app)
+    resp = client.get(f"/api/sessions/{sid}/export/csv")
+    assert resp.status_code == 200
+    assert "'=CMD" in resp.text
+    assert "'+1+1" in resp.text
+    assert "'@SUM" in resp.text
+    assert "'-danger" in resp.text
+
+
+def test_pdf_export_unicode_and_multipage():
+    import db as _db
+    sid = _db.create_session("PDF Unicode ₹24L — Test", "JD", DEMO_RUBRIC)
+    for i in range(14):
+        _db.upsert_candidate(sid, {
+            "file": f"c_{i}.txt",
+            "name": f"Candidate {i} — Test",
+            "score": 90 - i,
+            "verdict": "shortlist" if i < 3 else "review",
+            "reasoning": "Built scalable services worth ₹50L with strong PostgreSQL performance and clean architecture across microservices. " * 2,
+            "red_flags": ["Needs check on AWS — minor gap"],
+        })
+    client = TestClient(app)
+    pdf_resp = client.get(f"/api/sessions/{sid}/export/pdf")
+    assert pdf_resp.status_code == 200
+    assert pdf_resp.content.startswith(b"%PDF")
+    from pypdf import PdfReader
+    reader = PdfReader(io.BytesIO(pdf_resp.content))
+    assert len(reader.pages) >= 2
+
+
+def test_anonymised_export_csv_and_pdf():
+    client = TestClient(app)
+    r = client.post("/api/demo")
+    evs = [json.loads(line) for line in r.text.strip().splitlines()]
+    sid = next(e["session_id"] for e in evs if e["type"] == "session")
+
+    csv_anon = client.get(f"/api/sessions/{sid}/export/csv?anonymised=true")
+    assert csv_anon.status_code == 200
+    assert "Candidate 01" in csv_anon.text
+    assert "Ananya Sharma" not in csv_anon.text
+    assert "ananya.sharma@example.com" not in csv_anon.text
+
+    pdf_anon = client.get(f"/api/sessions/{sid}/export/pdf?anonymised=true")
+    assert pdf_anon.status_code == 200
+    from pypdf import PdfReader
+    text = "\n".join((p.extract_text() or "") for p in PdfReader(io.BytesIO(pdf_anon.content)).pages)
+    assert "Candidate 01" in text
+    assert "Ananya Sharma" not in text
+
+
+def test_invalid_status_rejected_422_and_session_delete():
+    client = TestClient(app)
+    r = client.post("/api/demo")
+    evs = [json.loads(line) for line in r.text.strip().splitlines()]
+    sid = next(e["session_id"] for e in evs if e["type"] == "session")
+
+    bad = client.patch(f"/api/sessions/{sid}/candidates/ananya_sharma.txt", json={"status": "hacked"})
+    assert bad.status_code == 422
+
+    ok = client.patch(f"/api/sessions/{sid}/candidates/ananya_sharma.txt", json={"status": "starred"})
+    assert ok.status_code == 200
+
+    dele = client.delete(f"/api/sessions/{sid}")
+    assert dele.status_code == 200 and dele.json()["ok"] is True
+    assert client.get(f"/api/sessions/{sid}").status_code == 404
+
+
+def test_contact_metadata_extracted_cleanly():
+    from security import extract_contact_metadata
+    sample = "Aditi Kulkarni | aditi.k@example.com | Pune, Maharashtra | Notice: 30 days"
+    meta = extract_contact_metadata(sample)
+    assert meta["email"] == "aditi.k@example.com"
+    assert meta["location"] == "Pune"
+    assert meta["notice_period"].lower() == "30 days"
+
+
+def test_non_tech_jd_does_not_reject_nurse():
+    from pipeline import _infer_role_family_heuristic
+    nurse_rubric = Rubric(
+        title="Registered Nurse (ICU)",
+        min_years=2.0,
+        criteria=[
+            {"name": "Patient Care", "weight": 60, "category": "must_have"},
+            {"name": "ICU Monitoring", "weight": 40, "category": "must_have"},
+        ],
+    )
+    rf = _infer_role_family_heuristic("Registered Nurse with 5 years ICU experience", nurse_rubric)
+    assert rf != "non_software"
+
+    sw_rubric = Rubric(**DEMO_RUBRIC)
+    rf_sw = _infer_role_family_heuristic("Registered Nurse with 5 years ICU experience", sw_rubric)
+    assert rf_sw == "non_software"
+
+
+def test_batch_triage_cache_hit_skips_llm():
+    from unittest.mock import patch
+    from pipeline import triage_node
+    from models import CombinedScoreOutput
+
+    rubric = Rubric(**DEMO_RUBRIC)
+    rubric_json = rubric.model_dump_json()
+    doc_text = "Rohan Kulkarni Python FastAPI PostgreSQL AWS Docker"
+    from security import redact_resume
+    red, _ = redact_resume(doc_text, rubric_json)
+    ck = make_cache_key("triage_batch_v1", red, rubric_json)
+    set_cached(ck, CombinedScoreOutput(
+        file="r1.txt", name="Rohan", criteria_scores=[], reasoning="Cached result"
+    ).model_dump())
+
+    emitted = []
+    async def emit(p):
+        emitted.append(p)
+
+    with patch("pipeline.get_batch_triage_chain") as mock_chain:
+        docs = [{"file": "r1.txt", "text": doc_text}, {"file": "r2.txt", "text": doc_text}]
+        res = asyncio.run(triage_node({"rubric": rubric, "valid_docs": docs, "emit": emit}))
+        assert len(res["candidates"]) == 2
+        mock_chain.assert_not_called()
+
+
+def test_corrupt_pdf_and_mixed_batch_isolation():
+    corrupt = parse_upload("bad.pdf", b"%PDF-1.4 corrupt garbage")
+    assert len(corrupt) == 1 and corrupt[0]["text"] == "" and corrupt[0]["warning"]
+    good = parse_upload("ok.txt", b"Valid resume text with Python")
+    assert len(good) == 1 and "Python" in good[0]["text"]
+
+
+def test_posting_crlf_normalization_offline(monkeypatch):
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    client = TestClient(app)
+    crlf_jd = DEMO_JD.replace("\n", "\r\n")
+    r = client.post("/api/posting", data={"jd": crlf_jd})
+    assert r.status_code == 200
+    assert len(r.json()["platforms"]) >= 4
+
+
+def test_concurrent_sqlite_writes_no_lock():
+    import concurrent.futures
+    import db as _db
+    sid = _db.create_session("Concurrent Test", "JD", DEMO_RUBRIC)
+
+    def write_one(i):
+        _db.upsert_candidate(sid, {
+            "file": f"f_{i}.txt", "name": f"User {i}", "score": i % 100, "verdict": "review"
+        })
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex:
+        list(ex.map(write_one, range(25)))
+
+    sess = _db.get_session(sid)
+    assert len(sess["candidates"]) == 25
+
+
+def test_full_50_resume_load_and_ranking():
+    import time
+    from pipeline import rank_node
+    cands = [
+        {"file": f"r_{i}.txt", "name": f"C{i}", "score": (i * 17) % 101, "non_matching_profile": (i % 5 == 0)}
+        for i in range(50)
+    ]
+    async def emit(_):
+        pass
+    t0 = time.time()
+    out = asyncio.run(rank_node({"candidates": cands, "emit": emit}))
+    elapsed = time.time() - t0
+    assert len(out["candidates"]) == 50
+    assert elapsed < 1.0
+    first_nm = next(i for i, c in enumerate(out["candidates"]) if c["non_matching_profile"])
+    assert all(c["non_matching_profile"] for c in out["candidates"][first_nm:])
+

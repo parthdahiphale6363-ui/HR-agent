@@ -29,6 +29,7 @@ from security import (
     compute_years_experience,
     detect_duplicates,
     detect_prompt_injection,
+    extract_contact_metadata,
     redact_resume,
     score_experience_duration,
     strip_resume_meta,
@@ -191,7 +192,20 @@ class ScreenState(TypedDict, total=False):
     emit: EmitFn
 
 
-def _infer_role_family_heuristic(text: str) -> str:
+def _is_software_rubric(rubric: Optional[Rubric]) -> bool:
+    if rubric is None:
+        return True
+    blob = (rubric.title + " " + " ".join(c.name for c in rubric.criteria)).lower()
+    return any(
+        k in blob
+        for k in ("python", "java", "backend", "software", "engineer", "developer", "fastapi", "django", "sql", "aws", "docker", "react", "node", "devops", "cloud", "data")
+    )
+
+
+def _infer_role_family_heuristic(text: str, rubric: Optional[Rubric] = None) -> str:
+    # Only flag non_software roles as non-matching when the JD itself is software/tech
+    if rubric is not None and not _is_software_rubric(rubric):
+        return "backend_software"
     low = (text or "").lower()
     if any(k in low for k in ("ui/ux designer", "registered nurse", "elementary school teacher", "technical support engineer", "business analyst", "hr executive")):
         return "non_software"
@@ -397,11 +411,12 @@ async def _score_one_two_step(
     )
     first_line = next((ln.strip() for ln in clean_text.splitlines() if ln.strip()), fname)
     inferred_name = facts.name if facts.name and "[CANDIDATE]" not in facts.name else first_line[:50]
+    contact = extract_contact_metadata(clean_text)
     profile = CandidateProfile(
         name=inferred_name,
-        email=facts.email,
-        location=facts.location,
-        notice_period=facts.notice_period,
+        email=contact["email"] or ("" if "[EMAIL]" in (facts.email or "") else facts.email),
+        location=contact["location"] or facts.location,
+        notice_period=contact["notice_period"] or facts.notice_period,
         years_experience=years,
         skills=facts.skills,
     )
@@ -425,7 +440,10 @@ async def _score_one_two_step(
         set_cached(score_key, score_dict)
 
     scoring = ScoringOutput(**score_dict)
-    role_fam = facts.role_family or _infer_role_family_heuristic(clean_text)
+    if not _is_software_rubric(rubric):
+        role_fam = "backend_software"
+    else:
+        role_fam = facts.role_family or _infer_role_family_heuristic(clean_text, rubric)
     return _verify_and_assemble(
         fname, clean_text, profile, scoring, rubric, mode, injection_hits, redactions,
         role_family=role_fam, missing_month_dates=missing_dates, self_reported_certs=self_certs, exp_snippets=exp_snips,
@@ -451,7 +469,8 @@ def _deterministic_fallback_score(doc: Dict[str, Any], rubric: Rubric, err_msg: 
                 "note": "Local fallback (API quota exhausted).",
             }
         )
-    role_fam = _infer_role_family_heuristic(clean_text)
+    role_fam = _infer_role_family_heuristic(clean_text, rubric)
+    contact = extract_contact_metadata(clean_text)
     final_score, verdict, missing_mh = compute_weighted_score(
         criteria_scores, rubric, non_matching_profile=(role_fam == "non_software"), needs_human_review=True
     )
@@ -459,7 +478,7 @@ def _deterministic_fallback_score(doc: Dict[str, Any], rubric: Rubric, err_msg: 
     return {
         "file": doc["file"],
         "name": first_line[:50],
-        "email": "", "location": "", "notice_period": "",
+        "email": contact["email"], "location": contact["location"], "notice_period": contact["notice_period"],
         "years_experience": 0.0, "skills": [],
         "role_family": role_fam,
         "non_matching_profile": role_fam == "non_software",
@@ -530,46 +549,65 @@ async def triage_node(state: ScreenState) -> ScreenState:
             except Exception as exc:
                 res_list = [_deterministic_fallback_score(chunk[0], rubric, str(exc))]
         else:
-            blocks = []
-            doc_meta = {}
+            # Check per-resume cache first so re-running a batch skips already-scored resumes
+            cached_results: List[Dict[str, Any]] = []
+            uncached_meta: Dict[str, Any] = {}
+            blocks: List[str] = []
             for doc in chunk:
                 clean_text = strip_resume_meta(doc["text"])
                 _, inj_hits = detect_prompt_injection(clean_text)
                 redacted_text, redactions = redact_resume(clean_text, rubric_json)
-                doc_meta[doc["file"]] = (doc, clean_text, redacted_text, redactions, inj_hits)
-                blocks.append(f"=== FILE: {doc['file']} ===\n<<<RESUME>>>\n{truncate_for_tokens(redacted_text, 1100)}\n<<<END_RESUME>>>")
-
-            async def on_wait(delay: int, attempt: int):
-                await emit({"type": "step", "title": "Waiting for quota (batch triage)", "detail": f"Rate limit hit — retrying in {delay}s (attempt {attempt})."})
-
-            by_file: Dict[str, CombinedScoreOutput] = {}
-            raw_items: List[CombinedScoreOutput] = []
-            try:
-                batch_res = await invoke_with_retry(
-                    get_batch_triage_chain(),
-                    {"rubric": compact_rubric, "resumes": "\n\n".join(blocks)},
-                    on_wait=on_wait,
-                )
-                raw_items = list(batch_res.results or [])
-                for item in raw_items:
-                    by_file[item.file.strip()] = item
-            except Exception as exc:
-                logger.warning("Batch triage failed: %s", str(exc)[:120])
-
-            res_list = []
-            for idx, (fname, (doc, clean_text, redacted_text, redactions, inj_hits)) in enumerate(doc_meta.items()):
-                comb = by_file.get(fname) or (raw_items[idx] if len(raw_items) == len(doc_meta) else None)
-                if comb is not None:
-                    first_line = next((ln.strip() for ln in clean_text.splitlines() if ln.strip()), fname)
+                ck = make_cache_key("triage_batch_v1", redacted_text, rubric_json)
+                cached = get_cached(ck)
+                if cached is not None:
+                    comb = CombinedScoreOutput(**cached)
+                    first_line = next((ln.strip() for ln in clean_text.splitlines() if ln.strip()), doc["file"])
+                    contact = extract_contact_metadata(clean_text)
                     prof = CandidateProfile(
                         name=comb.name if comb.name and "[CANDIDATE]" not in comb.name else first_line[:50],
-                        email=comb.email, location=comb.location, notice_period=comb.notice_period,
+                        email=contact["email"], location=contact["location"], notice_period=contact["notice_period"],
                         years_experience=comb.years_experience, skills=comb.skills,
                     )
-                    role_fam = _infer_role_family_heuristic(clean_text)
-                    res_list.append(_verify_and_assemble(fname, clean_text, prof, comb, rubric, "triage", inj_hits, redactions, role_family=role_fam))
+                    role_fam = _infer_role_family_heuristic(clean_text, rubric)
+                    cached_results.append(_verify_and_assemble(doc["file"], clean_text, prof, comb, rubric, "triage", inj_hits, redactions, role_family=role_fam))
                 else:
-                    res_list.append(_deterministic_fallback_score(doc, rubric, "Batch item omitted or quota reached"))
+                    uncached_meta[doc["file"]] = (doc, clean_text, redacted_text, redactions, inj_hits, ck)
+                    blocks.append(f"=== FILE: {doc['file']} ===\n<<<RESUME>>>\n{truncate_for_tokens(redacted_text, 1100)}\n<<<END_RESUME>>>")
+
+            res_list = list(cached_results)
+            if uncached_meta:
+                async def on_wait(delay: int, attempt: int):
+                    await emit({"type": "step", "title": "Waiting for quota (batch triage)", "detail": f"Rate limit hit — retrying in {delay}s (attempt {attempt})."})
+
+                by_file: Dict[str, CombinedScoreOutput] = {}
+                raw_items: List[CombinedScoreOutput] = []
+                try:
+                    batch_res = await invoke_with_retry(
+                        get_batch_triage_chain(),
+                        {"rubric": compact_rubric, "resumes": "\n\n".join(blocks)},
+                        on_wait=on_wait,
+                    )
+                    raw_items = list(batch_res.results or [])
+                    for item in raw_items:
+                        by_file[item.file.strip()] = item
+                except Exception as exc:
+                    logger.warning("Batch triage failed: %s", str(exc)[:120])
+
+                for idx, (fname, (doc, clean_text, redacted_text, redactions, inj_hits, ck)) in enumerate(uncached_meta.items()):
+                    comb = by_file.get(fname) or (raw_items[idx] if len(raw_items) == len(uncached_meta) else None)
+                    if comb is not None:
+                        set_cached(ck, comb.model_dump())
+                        first_line = next((ln.strip() for ln in clean_text.splitlines() if ln.strip()), fname)
+                        contact = extract_contact_metadata(clean_text)
+                        prof = CandidateProfile(
+                            name=comb.name if comb.name and "[CANDIDATE]" not in comb.name else first_line[:50],
+                            email=contact["email"], location=contact["location"], notice_period=contact["notice_period"],
+                            years_experience=comb.years_experience, skills=comb.skills,
+                        )
+                        role_fam = _infer_role_family_heuristic(clean_text, rubric)
+                        res_list.append(_verify_and_assemble(fname, clean_text, prof, comb, rubric, "triage", inj_hits, redactions, role_family=role_fam))
+                    else:
+                        res_list.append(_deterministic_fallback_score(doc, rubric, "Batch item omitted or quota reached"))
 
         for res in res_list:
             done += 1

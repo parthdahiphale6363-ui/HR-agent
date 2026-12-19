@@ -3,10 +3,11 @@ import csv
 import io
 import json
 import os
-from typing import List, Optional
+import textwrap
+from typing import List, Literal, Optional
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 from reportlab.lib.pagesizes import letter
@@ -14,9 +15,9 @@ from reportlab.pdfgen import canvas
 
 import db
 from demo_data import DEMO_CANDIDATES, DEMO_JD, DEMO_POSTING, DEMO_RESUMES, DEMO_RUBRIC
-from llm import GROQ_FAST_MODEL, GROQ_STRONG_MODEL
+from llm import GROQ_FAST_MODEL, GROQ_SECONDARY_MODEL, GROQ_STRONG_MODEL, cache_count
 from models import Rubric
-from parsers import parse_upload
+from parsers import MAX_ZIP_UNCOMPRESSED, parse_upload
 from pipeline import SCREENING_GRAPH, generate_posting, generate_rubric
 
 load_dotenv()
@@ -28,15 +29,46 @@ def ev(t: str, **k) -> str:
 
 
 class CandidateMetaUpdate(BaseModel):
-    status: Optional[str] = None
+    status: Optional[Literal["unreviewed", "shortlisted", "starred", "rejected"]] = None
     notes: Optional[str] = None
+
+
+def _csv_safe(val: object) -> str:
+    """Neutralize spreadsheet formula injection (CWE-1236) in exported CSV cells."""
+    s = str(val if val is not None else "")
+    if s and s[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + s
+    return s
+
+
+def _pdf_safe(val: object) -> str:
+    """Normalize common Unicode symbols so ReportLab built-in Helvetica renders cleanly."""
+    s = str(val if val is not None else "")
+    replacements = {
+        "\u20b9": "INR ",
+        "\u2014": "-",
+        "\u2013": "-",
+        "\u2018": "'",
+        "\u2019": "'",
+        "\u201c": '"',
+        "\u201d": '"',
+        "\u2022": "*",
+    }
+    for src, dst in replacements.items():
+        s = s.replace(src, dst)
+    return s.encode("latin-1", errors="replace").decode("latin-1")
 
 
 @app.get("/api/health")
 def health():
     return {
         "status": "ok",
-        "models": {"strong": GROQ_STRONG_MODEL, "fast": GROQ_FAST_MODEL},
+        "models": {
+            "strong": GROQ_STRONG_MODEL,
+            "fast": GROQ_FAST_MODEL,
+            "secondary": GROQ_SECONDARY_MODEL,
+        },
+        "cache_entries": cache_count(),
         "has_groq_key": bool(os.getenv("GROQ_API_KEY", "").strip()),
         "has_gemini_key": bool(os.getenv("GEMINI_API_KEY", "").strip()),
     }
@@ -59,6 +91,8 @@ async def screen(
     docs = []
     for idx, r in enumerate(resumes):
         raw = await r.read()
+        if len(raw) > MAX_ZIP_UNCOMPRESSED:
+            raise HTTPException(status_code=413, detail=f"File '{r.filename}' exceeds size limit.")
         docs.extend(parse_upload(r.filename or f"resume_{idx}.txt", raw))
 
     parsed_rubric: Optional[Rubric] = None
@@ -154,11 +188,12 @@ async def screen(
 
 @app.post("/api/posting")
 async def posting(jd: str = Form(...), rubric: Optional[str] = Form(None)):
-    if not jd.strip():
+    norm_jd = jd.replace("\r\n", "\n").strip()
+    if not norm_jd:
         raise HTTPException(status_code=400, detail="Job description cannot be empty.")
-    if not os.getenv("GROQ_API_KEY", "").strip() and jd.strip() == DEMO_JD.strip():
+    if not os.getenv("GROQ_API_KEY", "").strip() and norm_jd == DEMO_JD.strip():
         return DEMO_POSTING
-    return await generate_posting(jd, rubric or "")
+    return await generate_posting(norm_jd, rubric or "")
 
 
 @app.post("/api/demo")
@@ -217,7 +252,14 @@ def get_session_detail(session_id: str):
     return sess
 
 
-@app.patch("/api/sessions/{session_id}/candidates/{file_name}")
+@app.delete("/api/sessions/{session_id}")
+def remove_session(session_id: str):
+    if not db.delete_session(session_id):
+        raise HTTPException(status_code=404, detail="Session not found.")
+    return {"ok": True}
+
+
+@app.patch("/api/sessions/{session_id}/candidates/{file_name:path}")
 def update_candidate(session_id: str, file_name: str, body: CandidateMetaUpdate):
     ok = db.update_candidate_meta(session_id, file_name, status=body.status, notes=body.notes)
     if not ok:
@@ -225,11 +267,26 @@ def update_candidate(session_id: str, file_name: str, body: CandidateMetaUpdate)
     return {"ok": True}
 
 
+def _scrub_names(text: str, name_map: dict) -> str:
+    """Replace any candidate names occurring inside reasoning/flags when exporting anonymised."""
+    out = text or ""
+    # Replace longest names first so 'Ananya Sharma' is replaced before 'Ananya'
+    for orig in sorted(name_map.keys(), key=len, reverse=True):
+        if len(orig) >= 3 and orig in out:
+            out = out.replace(orig, name_map[orig])
+    return out
+
+
 @app.get("/api/sessions/{session_id}/export/csv")
-def export_csv(session_id: str):
+def export_csv(session_id: str, anonymised: bool = Query(False)):
     sess = db.get_session(session_id)
     if not sess:
         raise HTTPException(status_code=404, detail="Session not found.")
+    name_map = {
+        c.get("name", ""): f"Candidate {idx:02d}"
+        for idx, c in enumerate(sess["candidates"], start=1)
+        if c.get("name")
+    }
     buf = io.StringIO()
     writer = csv.writer(buf)
     writer.writerow([
@@ -238,76 +295,100 @@ def export_csv(session_id: str):
         "Needs Human Review", "Reasoning", "Red Flags", "Notes"
     ])
     for idx, c in enumerate(sess["candidates"], start=1):
+        name = f"Candidate {idx:02d}" if anonymised else c.get("name", "")
+        email = "" if anonymised else c.get("email", "")
+        loc = "" if anonymised else c.get("location", "")
+        reasoning = _scrub_names(c.get("reasoning", ""), name_map) if anonymised else c.get("reasoning", "")
+        flags = _scrub_names("; ".join(c.get("red_flags", [])), name_map) if anonymised else "; ".join(c.get("red_flags", []))
+        notes = _scrub_names(c.get("notes", ""), name_map) if anonymised else c.get("notes", "")
         writer.writerow([
             idx,
-            c.get("name", ""),
-            c.get("email", ""),
+            _csv_safe(name),
+            _csv_safe(email),
             c.get("score", 0),
-            c.get("verdict", ""),
-            c.get("status", "unreviewed"),
+            _csv_safe(c.get("verdict", "")),
+            _csv_safe(c.get("status", "unreviewed")),
             c.get("years_experience", 0),
-            c.get("location", ""),
-            c.get("notice_period", ""),
+            _csv_safe(loc),
+            _csv_safe(c.get("notice_period", "")),
             f"{c.get('verified_evidence_count', 0)}/{c.get('total_criteria', 0)}",
             "Yes" if c.get("needs_human_review") else "No",
-            c.get("reasoning", ""),
-            "; ".join(c.get("red_flags", [])),
-            c.get("notes", ""),
+            _csv_safe(reasoning),
+            _csv_safe(flags),
+            _csv_safe(notes),
         ])
+    suffix = "_anon" if anonymised else ""
     return Response(
         content=buf.getvalue(),
         media_type="text/csv",
-        headers={"Content-Disposition": f'attachment; filename="millpond_{session_id}.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="millpond_{session_id}{suffix}.csv"'},
     )
 
 
 @app.get("/api/sessions/{session_id}/export/pdf")
-def export_pdf(session_id: str):
+def export_pdf(session_id: str, anonymised: bool = Query(False)):
     sess = db.get_session(session_id)
     if not sess:
         raise HTTPException(status_code=404, detail="Session not found.")
+    name_map = {
+        c.get("name", ""): f"Candidate {idx:02d}"
+        for idx, c in enumerate(sess["candidates"], start=1)
+        if c.get("name")
+    }
     buf = io.BytesIO()
     pdf = canvas.Canvas(buf, pagesize=letter)
     w, h = letter
     y = h - 48
 
-    pdf.setFont("Helvetica-Bold", 16)
-    pdf.drawString(44, y, f"Millpond Shortlist Summary: {sess['title'][:55]}")
-    y -= 20
-    pdf.setFont("Helvetica", 10)
-    pdf.drawString(44, y, f"Session: {session_id}  |  Total screened: {len(sess['candidates'])}  |  Generated: {sess['created_at']}")
-    y -= 22
-    pdf.line(44, y, w - 44, y)
-    y -= 20
-
-    for idx, c in enumerate(sess["candidates"][:6], start=1):
-        if y < 95:
-            break
-        pdf.setFont("Helvetica-Bold", 11)
-        status = c.get("status", "unreviewed")
+    def draw_header():
+        nonlocal y
+        y = h - 48
+        pdf.setFont("Helvetica-Bold", 15)
+        title_txt = _pdf_safe(f"Millpond Shortlist Summary: {sess['title'][:58]}")
+        pdf.drawString(44, y, title_txt)
+        y -= 18
+        pdf.setFont("Helvetica", 9.5)
+        mode_lbl = "Anonymised" if anonymised else "Standard"
         pdf.drawString(
             44, y,
-            f"#{idx}  {c.get('name', 'Candidate')}  —  {c.get('score', 0)}/100 ({c.get('verdict', '')}, {status})"
+            _pdf_safe(f"Session: {session_id}  |  View: {mode_lbl}  |  Total: {len(sess['candidates'])}  |  {sess['created_at']}"),
         )
         y -= 14
-        pdf.setFont("Helvetica", 9.5)
-        reason = (c.get("reasoning", "") or "")[:185]
-        pdf.drawString(54, y, reason[:95])
-        if len(reason) > 95:
-            y -= 12
-            pdf.drawString(54, y, reason[95:])
+        pdf.line(44, y, w - 44, y)
+        y -= 18
+
+    draw_header()
+    for idx, c in enumerate(sess["candidates"], start=1):
+        if y < 90:
+            pdf.showPage()
+            draw_header()
+        disp_name = f"Candidate {idx:02d}" if anonymised else c.get("name", "Candidate")
+        status = c.get("status", "unreviewed")
+        pdf.setFont("Helvetica-Bold", 10.5)
+        pdf.drawString(
+            44, y,
+            _pdf_safe(f"#{idx}  {disp_name}  -  {c.get('score', 0)}/100 ({c.get('verdict', '')}, {status})"),
+        )
         y -= 13
-        flags = "; ".join(c.get("red_flags", []))
+        pdf.setFont("Helvetica", 9)
+        reasoning = _scrub_names(c.get("reasoning", ""), name_map) if anonymised else c.get("reasoning", "")
+        for line in textwrap.wrap(_pdf_safe(reasoning), width=96)[:3]:
+            pdf.drawString(54, y, line)
+            y -= 11.5
+        flags_raw = "; ".join(c.get("red_flags", []))
+        flags = _scrub_names(flags_raw, name_map) if anonymised else flags_raw
         if flags:
-            pdf.drawString(54, y, f"Worth asking: {flags[:90]}")
-            y -= 13
+            for line in textwrap.wrap(_pdf_safe(f"Worth asking: {flags}"), width=96)[:2]:
+                pdf.drawString(54, y, line)
+                y -= 11.5
         y -= 8
 
     pdf.save()
+    suffix = "_anon" if anonymised else ""
     return Response(
         content=buf.getvalue(),
         media_type="application/pdf",
-        headers={"Content-Disposition": f'attachment; filename="millpond_{session_id}.pdf"'},
+        headers={"Content-Disposition": f'attachment; filename="millpond_{session_id}{suffix}.pdf"'},
     )
 
 

@@ -18,6 +18,35 @@ def escape_html(text: str) -> str:
     return html.escape(text or "", quote=True)
 
 
+def extract_contact_metadata(text: str) -> Dict[str, str]:
+    """
+    Deterministically extract email, notice period, and Indian/common city location
+    for UI display, filtering, and duplicate detection ONLY (never sent to scoring LLM).
+    """
+    if not text:
+        return {"email": "", "notice_period": "", "location": ""}
+    email_m = re.search(r"[\w.+-]+@[\w-]+\.[\w.-]+", text)
+    email = email_m.group(0).lower() if email_m else ""
+
+    notice = ""
+    nm = re.search(r"notice(?:\s*period)?\s*[:\-]?\s*(immediate|\d{1,3}\s*days?)", text, flags=re.IGNORECASE)
+    if nm:
+        notice = nm.group(1).strip().capitalize()
+
+    location = ""
+    cities = (
+        "Bengaluru", "Bangalore", "Pune", "Mumbai", "Hyderabad", "Chennai", "Delhi",
+        "Noida", "Gurugram", "Gurgaon", "Kolkata", "Ahmedabad", "Jaipur", "Kochi",
+        "Nashik", "Indore", "Panaji", "Thiruvananthapuram", "Visakhapatnam", "Aurangabad",
+    )
+    for city in cities:
+        if re.search(rf"\b{city}\b", text, flags=re.IGNORECASE):
+            location = city
+            break
+
+    return {"email": email, "notice_period": notice, "location": location}
+
+
 _META_LINE_PATTERNS = [
     r"^\s*FICTIONAL\s+(?:MIXED-ROLE\s+)?DATASET\b.*$",
     r"^\s*Fictional\s+test\s+candidate\b.*$",

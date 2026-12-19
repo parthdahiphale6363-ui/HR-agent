@@ -440,6 +440,9 @@ input[type=range].pond-range::-webkit-slider-thumb{-webkit-appearance:none;width
           <button class="btn btn-secondary" id="expCsv" type="button" disabled>Export CSV</button>
           <button class="btn btn-secondary" id="expPdf" type="button" disabled>Export PDF</button>
           <select class="custom-select" id="sessionSel" aria-label="Past screenings" style="max-width:200px"><option value="">Past screenings...</option></select>
+          <button class="btn btn-icon" id="delSessionBtn" type="button" title="Delete selected screening" aria-label="Delete selected screening" disabled>
+            <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+          </button>
         </div>
       </div>
 
@@ -1083,7 +1086,7 @@ function flipRender(skipFlip){
   if(!reducedMotion&&!skipFlip)listEl.querySelectorAll('.cand-row').forEach(el=>firstRects.set(el.dataset.f,el.getBoundingClientRect()));
   const l=filteredCandidates();
   $('#showingCount').textContent=`Showing ${l.length} of ${cands.length}`;
-  $('#expCsv').disabled=!sessionId||!cands.length;$('#expPdf').disabled=!sessionId||!cands.length;
+  $('#expCsv').disabled=!sessionId||!cands.length;$('#expPdf').disabled=!sessionId||!cands.length;$('#delSessionBtn').disabled=!sessionId;
   renderActiveFilterChips();updateCompareTray();
 
   listEl.innerHTML=l.length?l.map((c,idx)=>{
@@ -1149,6 +1152,14 @@ function openDrawer(file){
   const roleTitle=(rubric&&rubric.title)||'this role';
   const outreach=`Subject: ${roleTitle} — quick intro?\n\nHi ${c.name},\n\nI reviewed your profile for our ${roleTitle} opening and was impressed by your work in ${(c.matched||[]).slice(0,2).join(' and ')||'backend engineering'}.\n\nWould you be open to a 20-minute chat this week?\n\nBest,\nHiring Team`;
 
+  const gapHint=(()=>{
+    if(c.verdict==='shortlist'||!rubric||!(c.criteria_scores||[]).length)return '';
+    const wMap={};(rubric.criteria||[]).forEach(r=>wMap[r.name.toLowerCase()]=+r.weight||0);
+    const totalW=Object.values(wMap).reduce((a,b)=>a+b,0)||1;
+    const gains=(c.criteria_scores||[]).map(cs=>({name:cs.criterion,gain:Math.round(((10-cs.score)/10)*(wMap[(cs.criterion||'').toLowerCase()]||0)/totalW*100)})).filter(x=>x.gain>0).sort((a,b)=>b.gain-a.gain).slice(0,2);
+    if(!gains.length)return '';
+    return `<div class="pool-banner" style="margin:0"><b>Why not shortlisted?</b> ${gains.map(g=>`+${g.gain} pts if <i>${esc(g.name)}</i> verified in production`).join(' · ')}.</div>`;
+  })();
   $('#drawerBody').innerHTML=`
     <div class="row" style="gap:8px">
       <button class="btn ${c.status==='shortlisted'?'btn-primary':'btn-secondary'} st-btn" data-st="shortlisted" type="button">Shortlist</button>
@@ -1156,6 +1167,7 @@ function openDrawer(file){
       <button class="btn ${c.status==='rejected'?'btn-primary':'btn-secondary'} st-btn" data-st="rejected" type="button">Reject</button>
       <button class="btn btn-ghost st-btn" data-st="unreviewed" type="button">Reset</button>
     </div>
+    ${gapHint}
     <div><h3>Summary</h3><p style="margin:6px 0 0">${esc(c.reasoning)}</p></div>
     <div><h3>Rubric breakdown</h3>${crits||'<p class="meta">No criteria breakdown.</p>'}</div>
     <div><h3>Gaps &amp; worth asking about</h3><div class="row" style="gap:6px;margin-top:6px">${(c.missing||[]).map(x=>`<span class="badge badge-lotus">Missing: ${esc(x)}</span>`).join('')}${(c.red_flags||[]).map(x=>`<span class="badge badge-warn">${esc(x)}</span>`).join('')}</div></div>
@@ -1212,8 +1224,15 @@ $('#toggleMobileFilters').onclick=()=>$('#leftRail').classList.toggle('collapsed
 $('#anonSwitch').onclick=()=>{anonymised=!anonymised;$('#anonSwitch').setAttribute('aria-checked',String(anonymised));flipRender(false);};
 $('#anonInfoBtn').onclick=e=>{e.stopPropagation();$('#anonPopover').classList.toggle('hide');};
 document.addEventListener('click',e=>{if(!e.target.closest('.info-wrap'))$('#anonPopover').classList.add('hide');});
-$('#expCsv').onclick=()=>{if(sessionId)location.href='/api/sessions/'+encodeURIComponent(sessionId)+'/export/csv';};
-$('#expPdf').onclick=()=>{if(sessionId)location.href='/api/sessions/'+encodeURIComponent(sessionId)+'/export/pdf';};
+$('#expCsv').onclick=()=>{if(sessionId)location.href='/api/sessions/'+encodeURIComponent(sessionId)+'/export/csv'+(anonymised?'?anonymised=true':'');};
+$('#expPdf').onclick=()=>{if(sessionId)location.href='/api/sessions/'+encodeURIComponent(sessionId)+'/export/pdf'+(anonymised?'?anonymised=true':'');};
+$('#delSessionBtn').onclick=async()=>{
+  if(!sessionId)return;
+  if(!confirm('Delete this saved screening session?'))return;
+  await fetch('/api/sessions/'+encodeURIComponent(sessionId),{method:'DELETE'});
+  sessionId=null;localStorage.removeItem('millpond_sid');cands=[];
+  await refreshSessions();renderSummary();flipRender(true);
+};
 $('#toggleTrailBtn').onclick=()=>{const tr=$('#trail');const h=tr.classList.toggle('hide');$('#toggleTrailBtn').textContent=h?'Show':'Hide';};
 
 /* Sessions */

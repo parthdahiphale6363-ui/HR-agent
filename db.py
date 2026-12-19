@@ -7,8 +7,15 @@ from typing import Any, Dict, List, Optional
 DB_PATH = os.getenv("MILLPOND_DB", "millpond.db")
 
 
+def _connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(DB_PATH, timeout=10.0)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=10000")
+    return conn
+
+
 def init_db() -> None:
-    with sqlite3.connect(DB_PATH) as conn:
+    with _connect() as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS sessions (
@@ -43,7 +50,7 @@ init_db()
 
 def create_session(title: str, jd: str, rubric: Dict[str, Any]) -> str:
     sid = uuid.uuid4().hex[:12]
-    with sqlite3.connect(DB_PATH) as conn:
+    with _connect() as conn:
         conn.execute(
             "INSERT INTO sessions (id, title, jd, rubric_json) VALUES (?, ?, ?, ?)",
             (sid, title or "Untitled Role", jd, json.dumps(rubric)),
@@ -52,7 +59,7 @@ def create_session(title: str, jd: str, rubric: Dict[str, Any]) -> str:
 
 
 def upsert_candidate(session_id: str, cand: Dict[str, Any]) -> None:
-    with sqlite3.connect(DB_PATH) as conn:
+    with _connect() as conn:
         existing = conn.execute(
             "SELECT status, notes FROM candidates WHERE session_id = ? AND file = ?",
             (session_id, cand["file"]),
@@ -75,7 +82,7 @@ def upsert_candidate(session_id: str, cand: Dict[str, Any]) -> None:
                 cand["file"],
                 cand.get("name", cand["file"]),
                 int(cand.get("score", 0)),
-                cand.get("verdict", "pass"),
+                cand.get("verdict", "reject"),
                 status,
                 notes,
                 json.dumps(cand_copy),
@@ -84,7 +91,7 @@ def upsert_candidate(session_id: str, cand: Dict[str, Any]) -> None:
 
 
 def list_sessions(limit: int = 20) -> List[Dict[str, Any]]:
-    with sqlite3.connect(DB_PATH) as conn:
+    with _connect() as conn:
         rows = conn.execute(
             """
             SELECT s.id, s.title, s.created_at, COUNT(c.id) as cnt
@@ -103,7 +110,7 @@ def list_sessions(limit: int = 20) -> List[Dict[str, Any]]:
 
 
 def get_session(session_id: str) -> Optional[Dict[str, Any]]:
-    with sqlite3.connect(DB_PATH) as conn:
+    with _connect() as conn:
         row = conn.execute(
             "SELECT id, title, jd, rubric_json, created_at FROM sessions WHERE id = ?",
             (session_id,),
@@ -130,10 +137,17 @@ def get_session(session_id: str) -> Optional[Dict[str, Any]]:
     }
 
 
+def delete_session(session_id: str) -> bool:
+    with _connect() as conn:
+        conn.execute("DELETE FROM candidates WHERE session_id = ?", (session_id,))
+        cur = conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+        return cur.rowcount > 0
+
+
 def update_candidate_meta(
     session_id: str, file_name: str, status: Optional[str] = None, notes: Optional[str] = None
 ) -> bool:
-    with sqlite3.connect(DB_PATH) as conn:
+    with _connect() as conn:
         row = conn.execute(
             "SELECT status, notes, data_json FROM candidates WHERE session_id = ? AND file = ?",
             (session_id, file_name),

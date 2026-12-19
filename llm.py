@@ -19,8 +19,9 @@ from pydantic import BaseModel
 
 load_dotenv()
 
-GROQ_STRONG_MODEL = os.getenv("GROQ_STRONG_MODEL", os.getenv("SMART_MODEL", "llama-3.3-70b-versatile"))
-GROQ_FAST_MODEL = os.getenv("GROQ_FAST_MODEL", os.getenv("SCORE_MODEL", "llama-3.1-8b-instant"))
+GROQ_STRONG_MODEL = os.getenv("GROQ_STRONG_MODEL", os.getenv("SMART_MODEL", "openai/gpt-oss-120b"))
+GROQ_FAST_MODEL = os.getenv("GROQ_FAST_MODEL", os.getenv("SCORE_MODEL", "openai/gpt-oss-20b"))
+GROQ_SECONDARY_MODEL = os.getenv("GROQ_SECONDARY_MODEL", "qwen/qwen3.8-27b")
 GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.0-flash")
 
 # Max 2 concurrent LLM calls to stay under free-tier rate limits
@@ -29,8 +30,15 @@ LLM_SEMAPHORE = asyncio.Semaphore(2)
 CACHE_DB_PATH = os.getenv("MILLPOND_DB", "millpond.db")
 
 
+def _connect() -> sqlite3.Connection:
+    conn = sqlite3.connect(CACHE_DB_PATH, timeout=10.0)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=10000")
+    return conn
+
+
 def _init_cache_table() -> None:
-    with sqlite3.connect(CACHE_DB_PATH) as conn:
+    with _connect() as conn:
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS llm_cache (
@@ -45,6 +53,15 @@ def _init_cache_table() -> None:
 _init_cache_table()
 
 
+def cache_count() -> int:
+    try:
+        with _connect() as conn:
+            row = conn.execute("SELECT COUNT(*) FROM llm_cache").fetchone()
+            return int(row[0]) if row else 0
+    except Exception:
+        return 0
+
+
 def make_cache_key(kind: str, resume_text: str, rubric_json: str) -> str:
     h = hashlib.sha256()
     h.update(kind.encode("utf-8"))
@@ -57,7 +74,7 @@ def make_cache_key(kind: str, resume_text: str, rubric_json: str) -> str:
 
 def get_cached(cache_key: str) -> Optional[dict]:
     try:
-        with sqlite3.connect(CACHE_DB_PATH) as conn:
+        with _connect() as conn:
             row = conn.execute(
                 "SELECT payload_json FROM llm_cache WHERE cache_key = ?", (cache_key,)
             ).fetchone()
@@ -70,7 +87,7 @@ def get_cached(cache_key: str) -> Optional[dict]:
 
 def set_cached(cache_key: str, data: dict) -> None:
     try:
-        with sqlite3.connect(CACHE_DB_PATH) as conn:
+        with _connect() as conn:
             conn.execute(
                 "INSERT OR REPLACE INTO llm_cache (cache_key, payload_json) VALUES (?, ?)",
                 (cache_key, json.dumps(data)),
@@ -128,18 +145,20 @@ def build_structured_chain(
     """
     strong_structured = _make_groq(GROQ_STRONG_MODEL, temperature).with_structured_output(schema)
     fast_structured = _make_groq(GROQ_FAST_MODEL, temperature).with_structured_output(schema)
-    gemini_raw = _make_gemini(temperature)
-    gemini_structured = gemini_raw.with_structured_output(schema) if gemini_raw is not None else None
-
+    fallbacks = []
     if prefer == "fast":
         primary = fast_structured
-        fallbacks = [strong_structured]
+        fallbacks.append(strong_structured)
     else:
         primary = strong_structured
-        fallbacks = [fast_structured]
+        fallbacks.append(fast_structured)
 
-    if gemini_structured is not None:
-        fallbacks.append(gemini_structured)
+    if GROQ_SECONDARY_MODEL and GROQ_SECONDARY_MODEL not in (GROQ_STRONG_MODEL, GROQ_FAST_MODEL):
+        fallbacks.append(_make_groq(GROQ_SECONDARY_MODEL, temperature).with_structured_output(schema))
+
+    gemini_raw = _make_gemini(temperature)
+    if gemini_raw is not None:
+        fallbacks.append(gemini_raw.with_structured_output(schema))
 
     return prompt | primary.with_fallbacks(fallbacks)
 
