@@ -169,24 +169,140 @@ textarea:focus,button:focus-visible,input:focus-visible,select:focus-visible{out
 </main>
 
 <script>
-/* ---------- pond ripples ---------- */
-const cv=document.getElementById('pond'),cx=cv.getContext('2d');let W,H,rip=[];
-const fit=()=>{W=cv.width=innerWidth*devicePixelRatio;H=cv.height=innerHeight*devicePixelRatio};fit();addEventListener('resize',fit);
-function ripple(x,y,s=1){if(rip.length>=24)rip.shift();rip.push({x:x*devicePixelRatio,y:y*devicePixelRatio,t:0,max:(140+Math.random()*90)*s*devicePixelRatio})}
-let last=0;
-addEventListener('pointermove',e=>{const n=performance.now();if(n-last>140){last=n;ripple(e.clientX,e.clientY,.45)}});
-addEventListener('pointerdown',e=>ripple(e.clientX,e.clientY,1.4));
-setInterval(()=>ripple(Math.random()*innerWidth,Math.random()*innerHeight,.8),2600);
-if(!matchMedia('(prefers-reduced-motion:reduce)').matches)(function loop(){
-  cx.clearRect(0,0,W,H);
-  rip=rip.filter(r=>r.t<1);
-  for(const r of rip){r.t+=.008;const e=1-Math.pow(1-r.t,3),a=(1-r.t)*.5;
-    for(let k=0;k<3;k++){const rr=e*r.max-k*r.max*.09;if(rr<=0)continue;
-      cx.beginPath();cx.arc(r.x,r.y,rr,0,7);cx.lineWidth=(2.2-k*.6)*devicePixelRatio;
-      cx.strokeStyle=`rgba(255,255,255,${a*(1-k*.3)})`;cx.stroke();
-      cx.beginPath();cx.arc(r.x+2,r.y+3,rr,0,7);cx.lineWidth=1*devicePixelRatio;
-      cx.strokeStyle=`rgba(15,58,64,${a*.25*(1-k*.3)})`;cx.stroke()}}
-  requestAnimationFrame(loop)})();
+/* ---------- pond ripples (WebGL 2D wave-equation) ---------- */
+const cv=document.getElementById('pond');
+const reducedMotion=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let ripple=()=>{};
+(function initWater(){
+  if(reducedMotion){cv.style.background='linear-gradient(180deg,#dff0ee 0%,#9ec8c8 55%,#5b9498 100%)';return;}
+  const gl=cv.getContext('webgl',{alpha:false,antialias:false,powerPreference:'low-power'});
+  if(!gl){cv.style.background='linear-gradient(180deg,#dff0ee 0%,#9ec8c8 55%,#5b9498 100%)';return;}
+
+  // Procedural caustic + teal water background texture
+  const bgCanvas=document.createElement('canvas');bgCanvas.width=512;bgCanvas.height=512;
+  const bgx=bgCanvas.getContext('2d');
+  const gr=bgx.createLinearGradient(0,0,0,512);
+  gr.addColorStop(0,'#dff0ee');gr.addColorStop(0.45,'#b8d9d7');gr.addColorStop(0.85,'#7fb5b5');gr.addColorStop(1,'#4d8c90');
+  bgx.fillStyle=gr;bgx.fillRect(0,0,512,512);
+  for(let i=0;i<36;i++){
+    const cx=Math.random()*512,cy=Math.random()*512,rad=36+Math.random()*84;
+    const cg=bgx.createRadialGradient(cx,cy,2,cx,cy,rad);
+    cg.addColorStop(0,'rgba(255,255,255,0.16)');cg.addColorStop(0.55,'rgba(223,240,238,0.06)');cg.addColorStop(1,'rgba(223,240,238,0)');
+    bgx.fillStyle=cg;bgx.beginPath();bgx.arc(cx,cy,rad,0,Math.PI*2);bgx.fill();
+  }
+
+  const vsSrc=`attribute vec2 a_pos;varying vec2 v_uv;void main(){v_uv=a_pos*0.5+0.5;gl_Position=vec4(a_pos,0.0,1.0);}`;
+  const fsSrc=`
+    precision mediump float;
+    varying vec2 v_uv;
+    uniform sampler2D u_bg;
+    uniform sampler2D u_h;
+    uniform vec2 u_texel;
+    void main(){
+      float hL=texture2D(u_h,v_uv-vec2(u_texel.x,0.0)).r;
+      float hR=texture2D(u_h,v_uv+vec2(u_texel.x,0.0)).r;
+      float hD=texture2D(u_h,v_uv-vec2(0.0,u_texel.y)).r;
+      float hU=texture2D(u_h,v_uv+vec2(0.0,u_texel.y)).r;
+      float hC=texture2D(u_h,v_uv).r-0.5;
+      vec3 n=normalize(vec3((hL-hR)*2.6,(hD-hU)*2.6,0.28));
+      vec2 uv=clamp(vec2(v_uv.x,1.0-v_uv.y)+n.xy*0.032,0.002,0.998);
+      vec3 col=texture2D(u_bg,uv).rgb;
+      float spec=pow(max(dot(n,normalize(vec3(-0.35,0.45,0.82))),0.0),26.0);
+      col+=vec3(0.95,1.0,0.99)*spec*0.36;
+      col-=max(-hC,0.0)*0.16;
+      gl_FragColor=vec4(col,1.0);
+    }`;
+  const compile=(t,s)=>{const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);return sh;};
+  const prog=gl.createProgram();
+  gl.attachShader(prog,compile(gl.VERTEX_SHADER,vsSrc));
+  gl.attachShader(prog,compile(gl.FRAGMENT_SHADER,fsSrc));
+  gl.linkProgram(prog);gl.useProgram(prog);
+
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+  const loc=gl.getAttribLocation(prog,'a_pos');gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0);
+
+  const bgTex=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,bgTex);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bgCanvas);
+  gl.uniform1i(gl.getUniformLocation(prog,'u_bg'),0);
+
+  let scale=0.32,W=320,H=180,cur,prev,texData,pending=[];
+  const hTex=gl.createTexture();gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,hTex);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.uniform1i(gl.getUniformLocation(prog,'u_h'),1);
+
+  function resize(){
+    cv.width=Math.max(1,Math.floor(innerWidth*Math.min(devicePixelRatio,1.5)));
+    cv.height=Math.max(1,Math.floor(innerHeight*Math.min(devicePixelRatio,1.5)));
+    gl.viewport(0,0,cv.width,cv.height);
+    W=Math.max(96,Math.floor(innerWidth*scale));
+    H=Math.max(64,Math.floor(innerHeight*scale));
+    cur=new Float32Array(W*H);prev=new Float32Array(W*H);texData=new Uint8Array(W*H);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,hTex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,W,H,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,texData);
+    gl.uniform2f(gl.getUniformLocation(prog,'u_texel'),1/W,1/H);
+  }
+  resize();addEventListener('resize',resize);
+
+  function applyDrop(gx,gy,rad,strength){
+    const r=Math.max(2,Math.round(rad));
+    for(let dy=-r;dy<=r;dy++){
+      const y=gy+dy;if(y<1||y>=H-1)continue;
+      for(let dx=-r;dx<=r;dx++){
+        const x=gx+dx;if(x<1||x>=W-1)continue;
+        const d2=dx*dx+dy*dy;
+        if(d2<=r*r){
+          const fall=Math.cos(Math.sqrt(d2)/r*Math.PI*0.5);
+          prev[y*W+x]+=strength*fall;
+        }
+      }
+    }
+  }
+
+  ripple=(x,y,s=1)=>{
+    if(pending.length>=12)pending.shift();
+    pending.push({x:Math.round((x/innerWidth)*W),y:Math.round((1-y/innerHeight)*H),r:Math.max(2,3.5*s),s:Math.min(1.1,0.35*s)});
+  };
+  window.ripple=ripple;
+
+  let px=0,py=0,lastMove=0;
+  addEventListener('pointermove',e=>{
+    const now=performance.now();if(now-lastMove<45)return;lastMove=now;
+    const sp=Math.hypot(e.clientX-px,e.clientY-py);px=e.clientX;py=e.clientY;
+    if(sp>2)ripple(e.clientX,e.clientY,Math.min(1.1,0.28+sp*0.015));
+  });
+  addEventListener('pointerdown',e=>ripple(e.clientX,e.clientY,1.45));
+  setInterval(()=>{if(!document.hidden)ripple(Math.random()*innerWidth,Math.random()*innerHeight,0.65)},3800);
+
+  let lastFrame=0,slowCount=0;
+  function step(now){
+    requestAnimationFrame(step);
+    if(document.hidden||now-lastFrame<15.5)return;
+    const dt=now-lastFrame;lastFrame=now;
+    if(dt>22&&lastFrame>500){slowCount++;if(slowCount>8&&scale>0.18){scale*=0.8;slowCount=0;resize();return;}}else slowCount=0;
+
+    while(pending.length){const d=pending.pop();applyDrop(d.x,d.y,d.r,d.s);}
+    const damp=0.99;
+    for(let y=1;y<H-1;y++){
+      const row=y*W;
+      for(let x=1;x<W-1;x++){
+        const i=row+x;
+        const next=((cur[i-1]+cur[i+1]+cur[i-W]+cur[i+W])*0.5-prev[i])*damp;
+        prev[i]=next;
+        const v=128+next*120;
+        texData[i]=v<0?0:(v>255?255:v);
+      }
+    }
+    const tmp=cur;cur=prev;prev=tmp;
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,hTex);
+    gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,W,H,gl.LUMINANCE,gl.UNSIGNED_BYTE,texData);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  }
+  requestAnimationFrame(step);
+})();
 
 /* ---------- state ---------- */
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
