@@ -1,11 +1,16 @@
 import asyncio
 import hashlib
 import json
+import logging
 import os
 import random
 import re
 import sqlite3
 from typing import Any, Awaitable, Callable, Optional, Type
+
+logger = logging.getLogger("millpond")
+if not logger.handlers:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
 from dotenv import load_dotenv
 from langchain_core.prompts import ChatPromptTemplate
@@ -84,7 +89,7 @@ def truncate_for_tokens(text: str, max_chars: int = 9000) -> str:
     return text[:head] + "\n\n...[truncated for length]...\n\n" + text[-tail:]
 
 
-def _make_groq(model_name: str, temperature: float = 0.1) -> ChatGroq:
+def _make_groq(model_name: str, temperature: float = 0.0) -> ChatGroq:
     return ChatGroq(
         model=model_name,
         temperature=temperature,
@@ -93,7 +98,7 @@ def _make_groq(model_name: str, temperature: float = 0.1) -> ChatGroq:
     )
 
 
-def _make_gemini(temperature: float = 0.1) -> Optional[Any]:
+def _make_gemini(temperature: float = 0.0) -> Optional[Any]:
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not gemini_key:
         return None
@@ -114,7 +119,7 @@ def build_structured_chain(
     prompt: ChatPromptTemplate,
     schema: Type[BaseModel],
     prefer: str = "strong",
-    temperature: float = 0.1,
+    temperature: float = 0.0,
 ):
     """
     Build a structured-output chain where .with_structured_output(schema)

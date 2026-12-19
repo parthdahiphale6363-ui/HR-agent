@@ -149,7 +149,8 @@ textarea{width:100%;resize:vertical}
 .cand-row:last-child{border-bottom:0}
 .cand-row:hover{background:rgba(29,92,99,.05)}
 .rank-num{font:700 14px 'Bricolage Grotesque',sans-serif;color:var(--soft);text-align:center}
-.strong{--c:var(--deep)}.maybe{--c:var(--amber)}.pass{--c:var(--pass)}
+.strong,.shortlist{--c:var(--deep)}.maybe,.review{--c:var(--amber)}.pass,.reject{--c:var(--pass)}
+.pool-banner{background:rgba(148,99,8,.14);border:1.5px solid var(--amber);border-radius:12px;padding:12px 16px;margin-bottom:14px;font:600 var(--t-14)/1.45 Figtree,sans-serif;color:var(--ink)}
 .verdict-pill{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--c);color:#fff;font-weight:600;text-transform:capitalize}
 .ev-chip{display:inline-block;background:rgba(15,58,64,.06);border-radius:8px;padding:2px 8px;font-size:12px;color:var(--ink);margin-right:4px;margin-top:4px}
 
@@ -467,7 +468,7 @@ input[type=range].pond-range::-webkit-slider-thumb{-webkit-appearance:none;width
               <div><label class="meta" for="q">Search name or skill</label><input id="q" type="search" placeholder="e.g. FastAPI, Ananya" style="width:100%;margin-top:4px"></div>
               <div>
                 <span class="meta" style="display:block;margin-bottom:4px">Verdict</span>
-                <div class="seg" id="vseg"><div class="seg-thumb" id="vThumb"></div><button aria-pressed="true" data-v="all">All</button><button aria-pressed="false" data-v="strong">Strong</button><button aria-pressed="false" data-v="maybe">Maybe</button></div>
+                <div class="seg" id="vseg"><div class="seg-thumb" id="vThumb"></div><button aria-pressed="true" data-v="all">All</button><button aria-pressed="false" data-v="shortlist">Shortlist</button><button aria-pressed="false" data-v="review">Review</button></div>
               </div>
               <div class="slider-wrap"><div class="slider-head"><label for="min">Minimum score</label><span class="slider-bubble" id="minv">0</span></div><input class="pond-range" id="min" type="range" min="0" max="100" value="0"></div>
               <div class="slider-wrap"><div class="slider-head"><label for="exp">Minimum years</label><span class="slider-bubble" id="expv">0</span></div><input class="pond-range" id="exp" type="range" min="0" max="15" step="0.5" value="0"></div>
@@ -479,8 +480,11 @@ input[type=range].pond-range::-webkit-slider-thumb{-webkit-appearance:none;width
           </div>
         </aside>
 
-        <div class="ruled-list" id="list">
-          <div style="padding:36px 20px;text-align:center" class="meta">Upload resumes in step 3 or click <b>Try the demo</b> above to see ranked candidates here.</div>
+        <div style="min-width:0">
+          <div id="noMatchBanner" class="pool-banner hide">No strong match in this pool — none of the candidates met the shortlist threshold and all must-have requirements.</div>
+          <div class="ruled-list" id="list">
+            <div style="padding:36px 20px;text-align:center" class="meta">Upload resumes in step 3 or click <b>Try the demo</b> above to see ranked candidates here.</div>
+          </div>
         </div>
       </div>
     </div>
@@ -993,7 +997,7 @@ async function readNdjson(res){
       else if(m.type==='candidate'){
         const idx=cands.findIndex(x=>x.file===m.candidate.file);
         if(idx>=0)cands[idx]=m.candidate;else cands.push(m.candidate);
-        buildChips();flipRender(true);
+        buildChips();renderSummary();flipRender(true);
         const lr=$('#list').getBoundingClientRect();if(lr.top<innerHeight)ripple(lr.left+80,Math.max(80,lr.top+40),1.0);
       }else if(m.type==='done'){
         await refreshSessions();
@@ -1026,10 +1030,11 @@ $('#screenBtn').onclick=async()=>{
 
 /* Results summary, filters, FLIP */
 function renderSummary(){
-  if(!cands.length){$('#summaryText').textContent=$('#trailBox').classList.contains('hide')?'No results yet.':'Screening in progress — candidates appear below as each finishes...';return;}
-  const n=cands.length,s=cands.filter(c=>c.verdict==='strong').length,m=cands.filter(c=>c.verdict==='maybe').length,p=cands.filter(c=>c.verdict==='pass').length;
+  if(!cands.length){$('#summaryText').textContent=$('#trailBox').classList.contains('hide')?'No results yet.':'Screening in progress — candidates appear below as each finishes...';$('#noMatchBanner').classList.add('hide');return;}
+  const n=cands.length,s=cands.filter(c=>c.verdict==='shortlist').length,m=cands.filter(c=>c.verdict==='review').length,p=cands.filter(c=>c.verdict==='reject').length;
   const rev=cands.filter(c=>c.needs_human_review).length,dup=cands.filter(c=>c.duplicate_of).length;
-  $('#summaryText').textContent=`${n} screened. ${s} strong, ${m} maybe, ${p} pass. ${rev} need human review. ${dup} duplicate${dup===1?'':'s'} found.`;
+  $('#summaryText').textContent=`${n} screened. ${s} shortlist, ${m} review, ${p} reject. ${rev} need human review. ${dup} duplicate${dup===1?'':'s'} found.`;
+  $('#noMatchBanner').classList.toggle('hide',s>0);
 }
 function noticeDays(s){const t=(s||'').toLowerCase();if(!t)return null;if(t.includes('immediate'))return 0;const m=t.match(/(\d+)/);return m?+m[1]:null;}
 function filteredCandidates(){
@@ -1041,7 +1046,7 @@ function filteredCandidates(){
     if(F.notice!=='all'){const nd=noticeDays(c.notice_period);if(nd===null)return false;if(F.notice==='immediate'&&nd>0)return false;if(F.notice==='30'&&nd>30)return false;if(F.notice==='60'&&nd>60)return false;}
     return [...F.skills].every(s=>c.skills.some(k=>k.toLowerCase()===s));
   });
-  l.sort((a,b)=>F.sort==='score'?b.score-a.score:F.sort==='exp'?b.years_experience-a.years_experience:a.name.localeCompare(b.name));
+  l.sort((a,b)=>F.sort==='score'?((a.non_matching_profile?1:0)-(b.non_matching_profile?1:0))||(b.score-a.score):F.sort==='exp'?b.years_experience-a.years_experience:a.name.localeCompare(b.name));
   return l;
 }
 function renderActiveFilterChips(){
@@ -1082,8 +1087,10 @@ function flipRender(skipFlip){
 
   listEl.innerHTML=l.length?l.map((c,idx)=>{
     const dispName=anonymised?`Candidate ${String(idx+1).padStart(2,'0')}`:c.name;
-    const evChips=(c.criteria_scores||[]).filter(cs=>cs.verified&&cs.quote).slice(0,3).map(cs=>`<span class="ev-chip">${esc(cs.criterion)}: ${cs.score}/10</span>`).join('');
+    const evChips=(c.criteria_scores||[]).slice(0,4).map(cs=>`<span class="ev-chip">${esc(cs.criterion)}: ${cs.score}/10</span>`).join('');
     const flags=[];
+    if(c.non_matching_profile)flags.push('<span class="badge badge-lotus">Non-matching profile</span>');
+    (c.missing_must_haves||[]).slice(0,1).forEach(mm=>flags.push(`<span class="badge badge-lotus">Missing must-have: ${esc(mm)}</span>`));
     if(c.needs_human_review)flags.push('<span class="badge badge-warn">Needs review<button class="hint-btn" data-hint="review" type="button" aria-label="About needs review" onclick="event.stopPropagation()">i</button></span>');
     if(c.duplicate_of)flags.push('<span class="badge badge-warn">Duplicate</span>');
     if(c.injection_flagged)flags.push('<span class="badge badge-lotus">Injection flagged</span>');
@@ -1134,7 +1141,7 @@ function openDrawer(file){
       <div class="row" style="justify-content:space-between"><strong>${esc(cs.criterion)} ${w?`<span class="meta">(${w}%)</span>`:''}</strong><span>${cs.score}/10 <span class="badge ${cs.verified?'badge-ok':'badge-warn'}">${cs.verified?'Verified':'Unverified'}</span></span></div>
       <div class="crit-bar"><i style="width:${cs.score*10}%"></i></div>
       ${cs.note?`<div class="meta">${esc(cs.note)}</div>`:''}
-      ${cs.verified&&cs.quote?`<blockquote class="crit-quote">"${esc(cs.quote)}"</blockquote>`:''}
+      ${cs.verified&&cs.quote?`<blockquote class="crit-quote">"${esc(cs.quote)}"</blockquote>`:'<div class="meta" style="margin-top:4px;font-style:italic">No verified quote in resume.</div>'}
     </div>`;
   }).join('');
   const qs=(c.interview_questions||[]).map(q=>`<li>${esc(q)}</li>`).join('');

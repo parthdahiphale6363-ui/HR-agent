@@ -16,6 +16,32 @@ class Rubric(BaseModel):
     criteria: List[RubricCriterion] = Field(min_length=1)
 
 
+class ExperienceEntry(BaseModel):
+    title: str = ""
+    employer: str = ""
+    start_date: str = Field(default="", description="e.g. 'Mar 2022' or '2021'")
+    end_date: str = Field(default="", description="e.g. 'Present' or 'Feb 2022'")
+    is_internship: bool = Field(default=False, description="True if internship, trainee, or student project")
+    is_academic: bool = Field(default=False, description="True if coursework or university project")
+    highlights: List[str] = Field(default_factory=list)
+
+
+class CertificationEntry(BaseModel):
+    name: str
+    self_reported: bool = Field(default=False, description="True if marked candidate-reported or self-reported")
+
+
+class ExtractedFacts(BaseModel):
+    name: str = Field(default="Unknown Candidate")
+    email: str = ""
+    location: str = ""
+    notice_period: str = ""
+    role_family: Literal["backend_software", "adjacent_tech", "non_software"] = "adjacent_tech"
+    skills: List[str] = Field(default_factory=list, description="Lowercase skills found in resume")
+    experiences: List[ExperienceEntry] = Field(default_factory=list)
+    certifications: List[CertificationEntry] = Field(default_factory=list)
+
+
 class CandidateProfile(BaseModel):
     name: str = Field(default="Unknown Candidate")
     email: str = ""
@@ -27,8 +53,11 @@ class CandidateProfile(BaseModel):
 
 class CriterionScore(BaseModel):
     criterion: str = Field(description="Exact name of the rubric criterion")
-    score: int = Field(ge=0, le=10, description="0-10 score based strictly on evidence")
-    quote: str = Field(default="", description="Exact verbatim quote from the resume supporting this score, or empty if none")
+    score: Literal[0, 3, 5, 8, 10] = Field(
+        description="Anchored score: 0=no evidence, 3=adjacent tech only, 5=used not clearly in prod, 8=clear prod use, 10=prod use + ownership"
+    )
+    quote: str = Field(default="", description="Short verbatim snippet from resume supporting this score, or empty if score is 0")
+    inferred: bool = Field(default=False, description="True if inferred rather than explicitly quoted")
     note: str = Field(default="", description="Brief 1-sentence explanation")
 
 

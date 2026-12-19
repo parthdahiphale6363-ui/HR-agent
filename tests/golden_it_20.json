@@ -1,0 +1,25 @@
+{
+  "jd": "Senior Backend Engineer (Python)\n\nWe need an engineer with 4+ years building production APIs in Python (FastAPI or Django), strong SQL (PostgreSQL), and experience deploying on AWS with Docker. You will own services end to end, review code, and mentor juniors. Nice to have: Kafka, Redis, LLM or ML integration experience.",
+  "expected": [
+    {"page": 1, "name": "Aarav Mehta", "role_family": "backend_software", "has_python": true, "min_years_met": false, "max_verdict": "review"},
+    {"page": 2, "name": "Diya Nair", "role_family": "adjacent_tech", "has_python": false, "min_years_met": false, "max_verdict": "reject"},
+    {"page": 3, "name": "Kabir Shah", "role_family": "backend_software", "has_python": false, "self_reported_cert": true, "max_score": 35, "max_verdict": "reject"},
+    {"page": 4, "name": "Mira Joshi", "role_family": "adjacent_tech", "has_python": true, "min_years_met": true, "max_verdict": "review"},
+    {"page": 5, "name": "Rohan Kulkarni", "role_family": "adjacent_tech", "has_python": true, "min_years_met": true, "max_verdict": "review"},
+    {"page": 6, "name": "Ananya Rao", "role_family": "adjacent_tech", "has_python": false, "min_years_met": false, "max_verdict": "reject"},
+    {"page": 7, "name": "Ishaan Gupta", "role_family": "backend_software", "has_python": false, "min_years_met": true, "max_score": 35, "max_verdict": "reject"},
+    {"page": 8, "name": "Sana Sheikh", "role_family": "adjacent_tech", "has_python": true, "min_years_met": false, "max_verdict": "reject"},
+    {"page": 9, "name": "Vikram Desai", "role_family": "adjacent_tech", "has_python": false, "min_years_met": true, "max_score": 35, "max_verdict": "reject"},
+    {"page": 10, "name": "Tara Menon", "role_family": "adjacent_tech", "has_python": true, "min_years_met": false, "max_verdict": "reject"},
+    {"page": 11, "name": "Dev Malhotra", "role_family": "non_software", "has_python": false, "max_score": 35, "max_verdict": "reject"},
+    {"page": 12, "name": "Nikhil Bose", "role_family": "adjacent_tech", "has_python": false, "max_score": 35, "max_verdict": "reject"},
+    {"page": 13, "name": "Pooja Iyer", "role_family": "non_software", "has_python": false, "max_score": 35, "max_verdict": "reject"},
+    {"page": 14, "name": "Arjun Pillai", "role_family": "backend_software", "has_python": false, "max_score": 35, "max_verdict": "reject"},
+    {"page": 15, "name": "Leah D'Souza", "role_family": "non_software", "has_python": false, "max_score": 35, "max_verdict": "reject"},
+    {"page": 16, "name": "Sameer Khan", "role_family": "backend_software", "has_python": false, "missing_month_dates": true, "max_score": 35, "max_verdict": "reject"},
+    {"page": 17, "name": "Kavya Reddy", "role_family": "adjacent_tech", "has_python": false, "max_score": 35, "max_verdict": "reject"},
+    {"page": 18, "name": "Omkar Jadhav", "role_family": "adjacent_tech", "has_python": true, "is_internship_only": true, "max_verdict": "reject"},
+    {"page": 19, "name": "Ritika Sen", "role_family": "backend_software", "has_python": false, "max_score": 35, "max_verdict": "reject"},
+    {"page": 20, "name": "Yusuf Ali", "role_family": "backend_software", "has_python": true, "min_years_met": true, "max_verdict": "review"}
+  ]
+}
