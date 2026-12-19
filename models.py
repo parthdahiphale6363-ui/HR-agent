@@ -41,6 +41,15 @@ class ScoringOutput(BaseModel):
     interview_questions: List[str] = Field(default_factory=list, description="3 tailored interview questions probing gaps or verifying claimed impact")
 
 
+class CombinedScoreOutput(ScoringOutput):
+    name: str = Field(default="Unknown Candidate")
+    email: str = ""
+    location: str = ""
+    notice_period: str = ""
+    years_experience: float = Field(default=0.0, ge=0.0)
+    skills: List[str] = Field(default_factory=list, description="Lowercase skills found in resume")
+
+
 class Platform(BaseModel):
     name: str
     why: str

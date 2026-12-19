@@ -970,10 +970,11 @@ function addTrailStep(s){
   $('#trail').prepend(li);
   if(s.progress!=null){
     $('#prog').style.width=(s.progress*100)+'%';
-    if(s.progress>0.08&&s.progress<1){
+    if(s.progress>0.12&&s.progress<1&&cands.length>0){
       const elapsed=(performance.now()-screenStartTs)/1000;
       $('#etaLabel').textContent=`~${Math.max(1,Math.round((elapsed/s.progress)-elapsed))}s left`;
     }else if(s.progress>=1){$('#etaLabel').textContent='Done';}
+    else{$('#etaLabel').textContent='Working...';}
   }
 }
 
@@ -1025,7 +1026,7 @@ $('#screenBtn').onclick=async()=>{
 
 /* Results summary, filters, FLIP */
 function renderSummary(){
-  if(!cands.length){$('#summaryText').textContent='No results yet.';return;}
+  if(!cands.length){$('#summaryText').textContent=$('#trailBox').classList.contains('hide')?'No results yet.':'Screening in progress — candidates appear below as each finishes...';return;}
   const n=cands.length,s=cands.filter(c=>c.verdict==='strong').length,m=cands.filter(c=>c.verdict==='maybe').length,p=cands.filter(c=>c.verdict==='pass').length;
   const rev=cands.filter(c=>c.needs_human_review).length,dup=cands.filter(c=>c.duplicate_of).length;
   $('#summaryText').textContent=`${n} screened. ${s} strong, ${m} maybe, ${p} pass. ${rev} need human review. ${dup} duplicate${dup===1?'':'s'} found.`;

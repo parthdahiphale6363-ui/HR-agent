@@ -12,7 +12,7 @@ from llm import (
     set_cached,
     truncate_for_tokens,
 )
-from models import CandidateProfile, Posting, Rubric, ScoringOutput
+from models import CandidateProfile, CombinedScoreOutput, Posting, Rubric, ScoringOutput
 from security import (
     compute_weighted_score,
     detect_duplicates,
@@ -82,11 +82,11 @@ def get_profile_chain():
 
 
 def get_triage_chain():
-    return build_structured_chain(SCORE_PROMPT, ScoringOutput, prefer="fast")
+    return build_structured_chain(SCORE_PROMPT, CombinedScoreOutput, prefer="fast")
 
 
 def get_deep_score_chain():
-    return build_structured_chain(SCORE_PROMPT, ScoringOutput, prefer="strong")
+    return build_structured_chain(SCORE_PROMPT, CombinedScoreOutput, prefer="strong")
 
 
 def get_posting_chain():
@@ -241,7 +241,6 @@ async def _extract_and_score_one(
 ) -> Dict[str, Any]:
     fname = doc["file"]
     raw_text = doc["text"]
-    trimmed_raw = truncate_for_tokens(raw_text, 9000)
 
     async def on_wait(delay: int, attempt: int):
         await emit(
@@ -252,24 +251,13 @@ async def _extract_and_score_one(
             }
         )
 
-    # 1. Profile (cached)
-    prof_key = make_cache_key("profile", raw_text, "")
-    prof_dict = get_cached(prof_key)
-    if prof_dict is None:
-        prof_obj = await invoke_with_retry(
-            get_profile_chain(), {"resume": trimmed_raw}, on_wait=on_wait
-        )
-        prof_dict = prof_obj.model_dump()
-        set_cached(prof_key, prof_dict)
-    profile = CandidateProfile(**prof_dict)
-
-    # 2. Bias redaction + prompt-injection check before scoring
+    # Bias redaction + prompt-injection check before scoring
     injection_flagged, injection_hits = detect_prompt_injection(raw_text)
-    redacted_text, redactions = redact_resume(raw_text, rubric_json, profile.name)
+    redacted_text, redactions = redact_resume(raw_text, rubric_json)
     trimmed_redacted = truncate_for_tokens(redacted_text, 9000)
 
-    # 3. Score redacted resume (cached per mode + rubric)
-    score_key = make_cache_key(mode, redacted_text, rubric_json)
+    # Single combined call (profile + criterion scores) cuts RPM in half
+    score_key = make_cache_key(mode + "_v2", redacted_text, rubric_json)
     score_dict = get_cached(score_key)
     if score_dict is None:
         chain = get_deep_score_chain() if mode == "deep" else get_triage_chain()
@@ -278,10 +266,22 @@ async def _extract_and_score_one(
         )
         score_dict = score_obj.model_dump()
         set_cached(score_key, score_dict)
-    scoring = ScoringOutput(**score_dict)
+
+    combined = CombinedScoreOutput(**score_dict)
+    # Extract name from raw header if redaction masked it
+    first_line = next((ln.strip() for ln in raw_text.splitlines() if ln.strip() and "FICTIONAL" not in ln.upper()), fname)
+    inferred_name = combined.name if combined.name and "[CANDIDATE]" not in combined.name else first_line[:50]
+    profile = CandidateProfile(
+        name=inferred_name,
+        email=combined.email,
+        location=combined.location,
+        notice_period=combined.notice_period,
+        years_experience=combined.years_experience,
+        skills=combined.skills,
+    )
 
     return _verify_and_assemble(
-        fname, raw_text, profile, scoring, rubric, mode, injection_hits, redactions
+        fname, raw_text, profile, combined, rubric, mode, injection_hits, redactions
     )
 
 

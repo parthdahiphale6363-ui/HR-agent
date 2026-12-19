@@ -87,7 +87,8 @@ def _make_groq(model_name: str, temperature: float = 0.1) -> ChatGroq:
     return ChatGroq(
         model=model_name,
         temperature=temperature,
-        max_retries=1,  # We handle 429 exponential backoff + fallbacks explicitly
+        max_retries=0,  # Our invoke_with_retry handles 429s immediately and emits UI status
+        timeout=20.0,
     )
 
 
@@ -102,6 +103,7 @@ def _make_gemini(temperature: float = 0.1) -> Optional[Any]:
             model=GEMINI_FALLBACK_MODEL,
             google_api_key=gemini_key,
             temperature=temperature,
+            timeout=20.0,
         )
     except Exception:
         return None
