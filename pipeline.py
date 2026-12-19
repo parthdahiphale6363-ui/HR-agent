@@ -426,8 +426,8 @@ async def triage_node(state: ScreenState) -> ScreenState:
     done = 0
     total = len(valid_docs)
 
-    # Batch 5 resumes per LLM call when >= 4 resumes (cuts 20 calls -> 4 calls, avoiding 429s)
-    BATCH_SIZE = 5
+    # Batch 3 resumes per LLM call (fits comfortably inside Groq 8,000 TPM limit)
+    BATCH_SIZE = 3
     chunks = [valid_docs[i : i + BATCH_SIZE] for i in range(0, len(valid_docs), BATCH_SIZE)]
 
     async def process_chunk(chunk: List[Dict[str, Any]]):
@@ -468,25 +468,27 @@ async def triage_node(state: ScreenState) -> ScreenState:
             _, inj_hits = detect_prompt_injection(doc["text"])
             redacted_text, redactions = redact_resume(doc["text"], rubric_json)
             doc_meta[doc["file"]] = (doc, redacted_text, redactions, inj_hits)
-            blocks.append(f"=== FILE: {doc['file']} ===\n<<<RESUME>>>\n{truncate_for_tokens(redacted_text, 1600)}\n<<<END_RESUME>>>")
+            blocks.append(f"=== FILE: {doc['file']} ===\n<<<RESUME>>>\n{truncate_for_tokens(redacted_text, 1100)}\n<<<END_RESUME>>>")
 
         async def on_wait(delay: int, attempt: int):
             await emit({"type": "step", "title": "Waiting for quota (batch triage)", "detail": f"Rate limit hit — retrying in {delay}s (attempt {attempt})."})
 
         by_file: Dict[str, CombinedScoreOutput] = {}
+        raw_items: List[CombinedScoreOutput] = []
         try:
             batch_res = await invoke_with_retry(
                 get_batch_triage_chain(),
                 {"rubric": compact_rubric, "resumes": "\n\n".join(blocks)},
                 on_wait=on_wait,
             )
-            for item in batch_res.results:
-                by_file[item.file] = item
+            raw_items = list(batch_res.results or [])
+            for item in raw_items:
+                by_file[item.file.strip()] = item
         except Exception:
             pass
 
-        for fname, (doc, redacted_text, redactions, inj_hits) in doc_meta.items():
-            comb = by_file.get(fname)
+        for idx, (fname, (doc, redacted_text, redactions, inj_hits)) in enumerate(doc_meta.items()):
+            comb = by_file.get(fname) or (raw_items[idx] if len(raw_items) == len(doc_meta) else None)
             if comb is not None:
                 set_cached(make_cache_key("triage_v3", redacted_text, rubric_json), comb.model_dump())
                 first_line = next((ln.strip() for ln in doc["text"].splitlines() if ln.strip() and "FICTIONAL" not in ln.upper()), fname)
