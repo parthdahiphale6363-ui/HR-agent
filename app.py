@@ -137,7 +137,11 @@ async def screen(
         task = asyncio.create_task(execute_graph())
         try:
             while True:
-                item = await queue.get()
+                try:
+                    item = await asyncio.wait_for(queue.get(), timeout=5.0)
+                except asyncio.TimeoutError:
+                    yield ev("ping")
+                    continue
                 if item is None:
                     break
                 yield item

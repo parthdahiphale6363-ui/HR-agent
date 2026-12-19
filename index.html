@@ -990,6 +990,7 @@ async function readNdjson(res){
     let i;while((i=buf.indexOf('\n'))>=0){
       const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
       const m=JSON.parse(line);
+      if(m.type==='ping')continue;
       if(m.type==='session'){sessionId=m.session_id;localStorage.setItem('millpond_sid',sessionId);}
       else if(m.type==='demo_init'){$('#jdInput').value=m.jd;updateJdCounts();rubric=m.rubric;balanceWeights();renderRubricStep();}
       else if(m.type==='rubric'){rubric=m.rubric;balanceWeights();renderRubricStep();}
