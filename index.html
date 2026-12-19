@@ -100,8 +100,102 @@ textarea{width:100%;resize:vertical}
   .hero-grid{grid-template-columns:1fr;gap:28px;padding-top:24px}
   .zone{padding:44px 0}
   .nav-links .nav-hide-sm{display:none}
+  .step-2col,.results-grid,.post-grid{grid-template-columns:1fr}
+  .rail{position:static}
+  .mobile-filter-btn{display:inline-flex}
+  .rail.collapsed-mobile{display:none}
+}
+@media(max-width:720px){
+  .stepper-desktop{display:none}
+  .stepper-mobile{display:block}
+  .cand-row{grid-template-columns:48px 1fr 44px;gap:10px}
+  .rank-num,.cand-verdict-col{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* === ZONE 4: STEPPER WORKSPACE === */
+.stepper-desktop{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+.step-tab{background:var(--foam);border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;text-align:left;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:56px;font:inherit;color:var(--ink)}
+.step-tab[aria-current=step]{border-color:var(--lotus);background:#fff;box-shadow:0 6px 20px rgba(196,60,104,.12)}
+.step-tab.done{border-color:var(--deep)}
+.step-tab:disabled{opacity:.52;cursor:not-allowed}
+.step-pill{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:999px;background:rgba(15,58,64,.12);font:700 12px Figtree,sans-serif;flex-shrink:0}
+.step-tab[aria-current=step] .step-pill{background:var(--lotus);color:#fff}
+.step-tab.done .step-pill{background:var(--deep);color:#fff}
+.stepper-mobile{display:none;background:var(--foam);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-bottom:16px}
+.collapsed-summary{background:var(--foam);border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--t-14)}
+
+.step-2col{display:grid;grid-template-columns:1.35fr 0.65fr;gap:20px;align-items:start}
+.role-ta{min-height:40vh;font-size:var(--t-16);line-height:1.55}
+.tip-list{margin:12px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:10px;font-size:var(--t-14);color:var(--soft)}
+
+.rubric-item{display:grid;grid-template-columns:1fr 130px 180px 44px;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.rubric-item:last-child{border-bottom:0}
+@media(max-width:720px){.rubric-item{grid-template-columns:1fr 44px;gap:8px}}
+
+.drop-big{border:2px dashed var(--deep);border-radius:16px;padding:34px 20px;text-align:center;color:var(--soft);cursor:pointer;background:rgba(255,255,255,.72);transition:background .15s,border-color .15s}
+.drop-big.over{background:rgba(29,92,99,.12);border-color:var(--ink)}
+.file-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line);background:#fff}
+.file-row:last-child{border-bottom:0}
+
+/* === RESULTS, FILTERS, DRAWER, TRAY === */
+.results-grid{display:grid;grid-template-columns:300px 1fr;gap:22px;align-items:start}
+.rail{position:sticky;top:74px;display:flex;flex-direction:column;gap:14px}
+.mobile-filter-btn{display:none}
+.cand-row{display:grid;grid-template-columns:36px 56px 1fr auto 44px;gap:12px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .12s}
+.cand-row:last-child{border-bottom:0}
+.cand-row:hover{background:rgba(29,92,99,.05)}
+.rank-num{font:700 14px 'Bricolage Grotesque',sans-serif;color:var(--soft);text-align:center}
+.strong{--c:var(--deep)}.maybe{--c:var(--amber)}.pass{--c:var(--pass)}
+.verdict-pill{font-size:12px;padding:4px 10px;border-radius:999px;background:var(--c);color:#fff;font-weight:600;text-transform:capitalize}
+.ev-chip{display:inline-block;background:rgba(15,58,64,.06);border-radius:8px;padding:2px 8px;font-size:12px;color:var(--ink);margin-right:4px;margin-top:4px}
+
+.custom-select{appearance:none;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%230f3a40' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E") no-repeat right 10px center;padding-right:32px;height:44px;cursor:pointer}
+.seg{position:relative;display:inline-flex;background:rgba(15,58,64,.08);border-radius:12px;padding:3px;gap:2px;width:100%}
+.seg-thumb{position:absolute;top:3px;bottom:3px;left:3px;background:var(--ink);border-radius:9px;transition:transform .2s cubic-bezier(.2,.9,.3,1),width .2s cubic-bezier(.2,.9,.3,1);z-index:0}
+.seg button{position:relative;z-index:1;flex:1;height:38px;padding:0 10px;border:0;background:transparent;font:600 var(--t-14)/1 Figtree,sans-serif;color:var(--ink);cursor:pointer;border-radius:9px;white-space:nowrap;transition:color .15s}
+.seg button[aria-pressed=true]{color:#fff}
+.slider-wrap{display:flex;flex-direction:column;gap:6px}
+.slider-head{display:flex;justify-content:space-between;align-items:center;font-size:var(--t-14)}
+.slider-bubble{background:var(--ink);color:#fff;font:600 var(--t-12)/1 Figtree,sans-serif;padding:4px 8px;border-radius:999px;min-width:34px;text-align:center}
+input[type=range].pond-range{-webkit-appearance:none;appearance:none;width:100%;height:6px;border-radius:999px;background:linear-gradient(90deg,var(--deep) var(--pct,0%),rgba(15,58,64,.16) var(--pct,0%));outline:none;cursor:pointer}
+input[type=range].pond-range::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#fff;border:2.5px solid var(--deep);box-shadow:0 2px 6px rgba(15,58,64,.22)}
+.switch-btn{display:inline-flex;align-items:center;gap:10px;height:44px;padding:0 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--foam-solid);cursor:pointer;font:600 var(--t-14)/1 Figtree,sans-serif;color:var(--ink)}
+.switch-track{width:38px;height:22px;border-radius:999px;background:rgba(15,58,64,.22);position:relative;transition:background .18s}
+.switch-track::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .18s}
+.switch-btn[aria-checked=true] .switch-track{background:var(--deep)}
+.switch-btn[aria-checked=true] .switch-track::after{transform:translateX(16px)}
+.chk-label{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;cursor:pointer}
+.chk-label input{width:20px;height:20px;accent-color:var(--deep);cursor:pointer;margin:0}
+.chip{height:34px;padding:0 12px;border-radius:999px;border:1.5px solid var(--line);background:#fff;font:500 var(--t-12)/1 Figtree,sans-serif;color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.chip[aria-pressed=true]{background:var(--lotus);border-color:var(--lotus);color:#fff}
+
+.bar{height:6px;background:rgba(15,58,64,.12);border-radius:999px;overflow:hidden;margin:10px 0 14px}.bar i{display:block;height:100%;width:0;background:var(--deep);transition:width .4s ease}
+.trail{list-style:none;margin:0;padding:0 0 0 16px;border-left:2px solid var(--line);max-height:240px;overflow:auto}
+.trail li{position:relative;padding:0 0 12px 14px}
+.trail li::before{content:"";position:absolute;left:-23px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--deep);border:2px solid #fff}
+.trail li.quota::before{background:var(--amber)}
+.trail b{display:block;font-size:14px;font-weight:600}.trail span{color:var(--soft);font-size:13px}
+
+.drawer-backdrop{position:fixed;inset:0;background:rgba(15,58,64,.28);backdrop-filter:blur(3px);z-index:40;opacity:0;pointer-events:none;transition:opacity .22s ease}
+.drawer-backdrop.open{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(580px,100vw);background:var(--foam-solid);border-left:1px solid var(--line);box-shadow:-12px 0 40px rgba(15,58,64,.16);z-index:41;transform:translateX(100%);transition:transform .26s cubic-bezier(.2,.9,.3,1);display:flex;flex-direction:column}
+.drawer.open{transform:translateX(0)}
+.drawer-head{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff}
+.drawer-body{padding:20px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:16px}
+.tray{position:fixed;left:50%;bottom:16px;transform:translate(-50%,140%);z-index:35;background:var(--ink);color:#fff;border-radius:16px;padding:10px 14px;box-shadow:0 14px 36px rgba(15,58,64,.28);display:flex;align-items:center;gap:12px;transition:transform .24s cubic-bezier(.2,.9,.3,1);max-width:calc(100vw - 24px);flex-wrap:wrap}
+.tray.open{transform:translate(-50%,0)}
+.modal-backdrop{position:fixed;inset:0;background:rgba(15,58,64,.36);backdrop-filter:blur(4px);z-index:50;display:grid;place-items:center;padding:16px}
+.modal-card{background:var(--foam-solid);border:1px solid var(--line);border-radius:18px;max-width:860px;width:100%;max-height:88vh;overflow:auto;padding:22px;box-shadow:0 20px 50px rgba(15,58,64,.24)}
+.crit-bar{height:6px;border-radius:999px;background:rgba(15,58,64,.12);overflow:hidden;margin:6px 0}
+.crit-bar i{display:block;height:100%;background:var(--deep)}
+.crit-quote{margin:6px 0 0;padding:8px 10px;background:rgba(29,92,99,.07);border-left:3px solid var(--deep);border-radius:0 8px 8px 0;font-size:13px;color:var(--ink)}
+.post-grid{display:grid;grid-template-columns:1.15fr 0.85fr;gap:20px;align-items:start}
+.plat-row{padding:12px 0;border-bottom:1px solid var(--line)}.plat-row:last-child{border-bottom:0}
+.plat-bar{height:8px;border-radius:999px;background:rgba(15,58,64,.12);overflow:hidden;margin:6px 0}.plat-bar i{display:block;height:100%;background:var(--lotus)}
+.info-wrap{position:relative;display:inline-flex;align-items:center}
+.popover{position:absolute;top:46px;right:0;width:270px;background:var(--ink);color:#fff;padding:12px 14px;border-radius:12px;font-size:13px;line-height:1.45;box-shadow:0 12px 30px rgba(15,58,64,.26);z-index:45}
+
 </style>
 </head>
 <body>
@@ -203,14 +297,218 @@ textarea{width:100%;resize:vertical}
     </div>
   </section>
 
-  <!-- ZONE 4: WORKSPACE (PLACEHOLDER FOR STEP 2) -->
+  <!-- ZONE 4: WORKSPACE -->
   <section class="zone" id="workspace">
-    <div class="panel-float">
+    <div style="margin-bottom:18px">
       <h2>Workspace</h2>
-      <p class="meta">Loading workspace stepper...</p>
+      <p class="meta" style="margin-top:6px">One step at a time. Completed steps stay editable above.</p>
+    </div>
+
+    <!-- Desktop horizontal stepper -->
+    <div class="stepper-desktop" role="tablist" aria-label="Screening steps">
+      <button class="step-tab" id="stTabRole" data-step="role" aria-current="step" type="button">
+        <span class="row" style="gap:8px"><span class="step-pill">1</span><strong>Role</strong></span>
+        <span class="meta" id="stMetaRole">Active</span>
+      </button>
+      <button class="step-tab" id="stTabRubric" data-step="rubric" type="button">
+        <span class="row" style="gap:8px"><span class="step-pill">2</span><strong>Rubric</strong></span>
+        <span class="meta" id="stMetaRubric">Next</span>
+      </button>
+      <button class="step-tab" id="stTabResumes" data-step="resumes" type="button">
+        <span class="row" style="gap:8px"><span class="step-pill">3</span><strong>Resumes</strong></span>
+        <span class="meta" id="stMetaResumes">Waiting</span>
+      </button>
+      <button class="step-tab" id="stTabResults" data-step="results" type="button">
+        <span class="row" style="gap:8px"><span class="step-pill">4</span><strong>Results</strong></span>
+        <span class="meta" id="stMetaResults">Waiting</span>
+      </button>
+    </div>
+
+    <!-- Mobile compact progress bar -->
+    <div class="stepper-mobile" id="stepperMobile">
+      <div class="row" style="justify-content:space-between"><strong id="mobStepLabel">Step 1 of 4: Role</strong><span class="meta" id="mobStepPct">25%</span></div>
+      <div class="bar" style="margin:8px 0 0"><i id="mobStepBar" style="width:25%"></i></div>
+    </div>
+
+    <!-- Collapsed 1-line summaries -->
+    <div id="collapsedSummaries"></div>
+
+    <!-- STEP 1: ROLE -->
+    <div id="panelRole" class="step-2col">
+      <div class="panel-float">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <h3>Paste the role description</h3>
+          <button class="btn btn-ghost" id="useSampleRoleBtn" type="button">Use sample role</button>
+        </div>
+        <textarea id="jdInput" class="role-ta" placeholder="Paste the full job description here (responsibilities, must-haves, years of experience)..."></textarea>
+        <div class="row" style="justify-content:space-between;margin-top:12px">
+          <span class="meta" id="jdCounts">0 words · 0 chars</span>
+          <button class="btn btn-accent" id="buildRubricBtn" type="button">Build rubric</button>
+        </div>
+      </div>
+      <div class="panel-float">
+        <h3>What makes a good role description</h3>
+        <ul class="tip-list">
+          <li><b>Separate must-haves from nice-to-haves</b> so the rubric weights core skills higher than bonus tools.</li>
+          <li><b>Name concrete outcomes</b> (e.g. "owned production FastAPI services") rather than generic buzzwords.</li>
+          <li><b>State minimum years clearly</b> so experience bars are applied consistently across every resume.</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- STEP 2: RUBRIC -->
+    <div id="panelRubric" class="step-2col hide">
+      <div class="panel-float">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px">
+          <div>
+            <h3>Edit scoring rubric</h3>
+            <div class="meta">Set weights to sum to 100 before screening.</div>
+          </div>
+          <div class="row" style="gap:8px">
+            <span class="badge badge-ok" id="rubricTotalBadge">Total: 100</span>
+            <button class="btn btn-secondary" id="balanceWeightsBtn" type="button">Balance weights</button>
+          </div>
+        </div>
+        <div id="rubricRows"></div>
+        <div class="row" style="justify-content:space-between;margin-top:14px">
+          <button class="btn btn-secondary" id="addCritBtn" type="button">+ Add criterion</button>
+          <button class="btn btn-accent" id="toResumesBtn" type="button">Continue to Resumes</button>
+        </div>
+      </div>
+      <div class="panel-float">
+        <h3>Why this matters</h3>
+        <p class="meta" style="margin-top:10px">Your weights decide the ranking. The AI only rates each criterion 0–10 with a resume quote; Millpond computes the final weighted score in code.</p>
+        <div style="margin-top:14px">
+          <label class="meta" for="minYearsInput">Minimum years of experience</label>
+          <input id="minYearsInput" type="number" min="0" step="0.5" value="0" style="width:100%;margin-top:4px">
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 3: RESUMES -->
+    <div id="panelResumes" class="hide">
+      <div class="panel-float">
+        <div class="row" style="justify-content:space-between;margin-bottom:12px">
+          <h3>Upload candidate resumes</h3>
+          <span class="meta" id="resumeBatchMeta">0 files ready</span>
+        </div>
+        <div class="drop-big" id="dropZone" tabindex="0" role="button">
+          <strong>Drop PDF, DOCX, TXT, or ZIP files here</strong><br>
+          <span class="meta">or click to browse from your computer</span>
+        </div>
+        <input id="fileInput" type="file" accept=".pdf,.docx,.txt,.zip" multiple hidden>
+        <div class="ruled-list hide" id="fileListBox" style="margin-top:16px"></div>
+        <div class="row" style="justify-content:space-between;margin-top:16px">
+          <span class="meta">One unreadable or scanned file never stops the batch.</span>
+          <button class="btn btn-accent" id="screenBtn" type="button" disabled>Screen 0 resumes</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 4: RESULTS -->
+    <div id="panelResults" class="hide">
+      <div class="row" style="justify-content:space-between;margin-bottom:14px">
+        <strong id="summaryText" style="font-size:17px">Waiting for results...</strong>
+        <div class="row" style="gap:8px">
+          <button class="btn btn-secondary mobile-filter-btn" id="toggleMobileFilters" type="button">Filters</button>
+          <div class="info-wrap">
+            <button class="switch-btn" id="anonSwitch" role="switch" aria-checked="false" type="button">
+              <span class="switch-track"></span>
+              <span>Anonymised view</span>
+            </button>
+            <button class="btn btn-icon" id="anonInfoBtn" type="button" aria-label="About anonymised view" style="margin-left:4px">i</button>
+            <div class="popover hide" id="anonPopover">Hides names, emails, and locations in the UI so you review purely on verified evidence.</div>
+          </div>
+          <button class="btn btn-secondary" id="expCsv" type="button" disabled>Export CSV</button>
+          <button class="btn btn-secondary" id="expPdf" type="button" disabled>Export PDF</button>
+          <select class="custom-select" id="sessionSel" aria-label="Past screenings" style="max-width:200px"><option value="">Past screenings...</option></select>
+        </div>
+      </div>
+
+      <section class="panel-float hide" id="trailBox" style="margin-bottom:16px">
+        <div class="row" style="justify-content:space-between">
+          <h3>How it decided</h3>
+          <div class="row" style="gap:8px">
+            <span class="meta" id="etaLabel"></span>
+            <button class="btn btn-ghost" id="toggleTrailBtn" type="button" style="height:36px">Hide</button>
+          </div>
+        </div>
+        <div class="bar"><i id="prog"></i></div>
+        <ol class="trail" id="trail" aria-live="polite"></ol>
+      </section>
+
+      <div class="results-grid">
+        <aside class="rail collapsed-mobile" id="leftRail">
+          <div class="panel-float">
+            <div class="row" style="justify-content:space-between;margin-bottom:10px">
+              <h3>Filters</h3>
+              <button class="btn btn-ghost" id="resetFiltersBtn" type="button" style="height:36px">Reset</button>
+            </div>
+            <div class="meta" id="showingCount" style="margin-bottom:10px;font-weight:600">Showing 0 of 0</div>
+            <div id="activeFilterChips" class="row" style="margin-bottom:10px;gap:6px"></div>
+            <div style="display:flex;flex-direction:column;gap:14px">
+              <div><label class="meta" for="q">Search name or skill</label><input id="q" type="search" placeholder="e.g. FastAPI, Ananya" style="width:100%;margin-top:4px"></div>
+              <div>
+                <span class="meta" style="display:block;margin-bottom:4px">Verdict</span>
+                <div class="seg" id="vseg"><div class="seg-thumb" id="vThumb"></div><button aria-pressed="true" data-v="all">All</button><button aria-pressed="false" data-v="strong">Strong</button><button aria-pressed="false" data-v="maybe">Maybe</button></div>
+              </div>
+              <div class="slider-wrap"><div class="slider-head"><label for="min">Minimum score</label><span class="slider-bubble" id="minv">0</span></div><input class="pond-range" id="min" type="range" min="0" max="100" value="0"></div>
+              <div class="slider-wrap"><div class="slider-head"><label for="exp">Minimum years</label><span class="slider-bubble" id="expv">0</span></div><input class="pond-range" id="exp" type="range" min="0" max="15" step="0.5" value="0"></div>
+              <div><label class="meta" for="loc">Location</label><input id="loc" type="search" placeholder="Any city" style="width:100%;margin-top:4px"></div>
+              <div><label class="meta" for="notice">Notice period</label><select class="custom-select" id="notice" style="width:100%;margin-top:4px"><option value="all">Any notice period</option><option value="immediate">Immediate</option><option value="30">30 days or less</option><option value="60">60 days or less</option></select></div>
+              <div><label class="meta" for="sort">Sort by</label><select class="custom-select" id="sort" style="width:100%;margin-top:4px"><option value="score">Score (high to low)</option><option value="exp">Experience (years)</option><option value="name">Name (A–Z)</option></select></div>
+              <div><span class="meta" style="display:block;margin-bottom:6px">Skills</span><div class="row" id="chips" style="gap:6px"></div></div>
+            </div>
+          </div>
+        </aside>
+
+        <div class="ruled-list" id="list">
+          <div style="padding:36px 20px;text-align:center" class="meta">Upload resumes in step 3 or click <b>Try the demo</b> above to see ranked candidates here.</div>
+        </div>
+      </div>
     </div>
   </section>
 </main>
+
+<!-- SEPARATE FULL-WIDTH JOB POSTING VIEW -->
+<section class="container hide" id="viewPosting" style="padding-top:32px">
+  <div class="panel-float">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h2>Job posting &amp; platform recommendations</h2>
+      <button class="btn btn-secondary" id="backToWorkBtn" type="button">Back to Workspace</button>
+    </div>
+    <p class="meta" style="margin:0 0 12px">Paste a job description to generate a clear, inclusive posting and India-aware platform picks.</p>
+    <textarea id="jdPost" rows="5" placeholder="Paste job description here..."></textarea>
+    <div class="row" style="margin-top:12px">
+      <button class="btn btn-accent" id="genPostBtn" type="button">Write job posting</button>
+      <button class="btn btn-secondary" id="useSamplePostBtn" type="button">Use sample role</button>
+    </div>
+  </div>
+  <div id="postingOut" class="post-grid hide" style="margin-top:20px"></div>
+</section>
+
+<!-- RIGHT-HAND CANDIDATE DRAWER -->
+<div class="drawer-backdrop" id="drawerBackdrop"></div>
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Candidate details">
+  <div class="drawer-head">
+    <div><h3 id="drawerName">Candidate</h3><div class="meta" id="drawerMeta"></div></div>
+    <button class="btn btn-icon" id="drawerClose" type="button" aria-label="Close drawer"><svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<!-- BOTTOM COMPARE TRAY & MODAL -->
+<div class="tray" id="compareTray" aria-live="polite">
+  <span id="trayText">0 selected</span>
+  <button class="btn btn-accent" id="openCompareBtn" type="button" disabled style="height:36px">Compare side by side</button>
+  <button class="btn btn-ghost" id="clearCompareBtn" type="button" style="height:36px;color:#e6f4f2">Clear</button>
+</div>
+<div class="modal-backdrop hide" id="cmpModal">
+  <div class="modal-card">
+    <div class="row" style="justify-content:space-between;margin-bottom:14px"><h3>Side-by-side comparison</h3><button class="btn btn-secondary" id="closeCmpModal" type="button">Close</button></div>
+    <div id="cmpModalBody"></div>
+  </div>
+</div>
 
 <script>
 /* === WEBGL 2D WAVE-EQUATION WATER (LIGHT-TO-MID TEAL) === */
@@ -404,6 +702,483 @@ let ripple=()=>{};
   },{threshold:0.35});
   items.forEach(i=>io.observe(i));
 })();
+
+/* === ZONE 4: WORKSPACE STEPPER, SCREENING, RESULTS & JOB POSTING === */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const SAMPLE_JD=`Senior Backend Engineer (Python)\n\nWe need an engineer with 4+ years building production APIs in Python (FastAPI or Django), strong SQL (PostgreSQL), and experience deploying on AWS with Docker. You will own services end to end, review code, and mentor juniors. Nice to have: Kafka, Redis, LLM or ML integration experience.`;
+
+let activeStep='role';
+let files=[],cands=[],rubric=null,sessionId=localStorage.getItem('millpond_sid')||null;
+let anonymised=false,cmpFiles=new Set(),activeDrawerFile=null,screenStartTs=0;
+let F={v:'all',min:0,exp:0,skills:new Set(),sort:'score',q:'',loc:'',notice:'all'};
+
+function moveThumb(segEl,thumbEl,btn){
+  if(!btn||!thumbEl)return;
+  thumbEl.style.width=btn.offsetWidth+'px';
+  thumbEl.style.transform=`translateX(${btn.offsetLeft-3}px)`;
+}
+
+/* Top bar navigation */
+function showMainView(which){
+  const isPost=which==='posting';
+  $('main#top').classList.toggle('hide',isPost);
+  $('#viewPosting').classList.toggle('hide',!isPost);
+  $('#navWorkspace').setAttribute('aria-current',isPost?'false':'page');
+  $('#navPosting').setAttribute('aria-current',isPost?'page':'false');
+  if(!isPost)moveThumb($('#vseg'),$('#vThumb'),$('#vseg button[aria-pressed=true]'));
+}
+$('#navWorkspace').onclick=()=>showMainView('workspace');
+$('#navHow').onclick=()=>showMainView('workspace');
+$('#navPosting').onclick=()=>showMainView('posting');
+$('#backToWorkBtn').onclick=()=>showMainView('workspace');
+$('#useOwnBtn').onclick=()=>{showMainView('workspace');setStep('role');$('#workspace').scrollIntoView({behavior:'smooth'});setTimeout(()=>$('#jdInput').focus(),300);};
+
+/* Stepper state machine */
+const STEPS=['role','rubric','resumes','results'];
+function setStep(step){
+  activeStep=step;
+  const idx=STEPS.indexOf(step);
+  $('#panelRole').classList.toggle('hide',step!=='role');
+  $('#panelRubric').classList.toggle('hide',step!=='rubric');
+  $('#panelResumes').classList.toggle('hide',step!=='resumes');
+  $('#panelResults').classList.toggle('hide',step!=='results');
+
+  STEPS.forEach((s,i)=>{
+    const tab=$('#stTab'+s[0].toUpperCase()+s.slice(1));
+    const meta=$('#stMeta'+s[0].toUpperCase()+s.slice(1));
+    tab.classList.toggle('done',i<idx);
+    if(i===idx){tab.setAttribute('aria-current','step');meta.textContent='Active';}
+    else{tab.removeAttribute('aria-current');meta.textContent=i<idx?'Done':'Waiting';}
+  });
+  const names={role:'Role',rubric:'Rubric',resumes:'Resumes',results:'Results'};
+  $('#mobStepLabel').textContent=`Step ${idx+1} of 4: ${names[step]}`;
+  $('#mobStepPct').textContent=`${(idx+1)*25}%`;
+  $('#mobStepBar').style.width=`${(idx+1)*25}%`;
+
+  const summaries=[];
+  if(idx>0&&$('#jdInput').value.trim()){
+    const firstLine=$('#jdInput').value.trim().split('\n')[0].slice(0,60);
+    summaries.push({step:'role',text:`Role: ${firstLine}`});
+  }
+  if(idx>1&&rubric){
+    summaries.push({step:'rubric',text:`Rubric: ${rubric.criteria.length} criteria (total ${rubric.criteria.reduce((a,c)=>a+(+c.weight||0),0)})`});
+  }
+  if(idx>2){
+    summaries.push({step:'resumes',text:`Resumes: ${files.length?files.length+' uploaded':'12 demo resumes'}`});
+  }
+  $('#collapsedSummaries').innerHTML=summaries.map(s=>`
+    <div class="collapsed-summary">
+      <span>${esc(s.text)}</span>
+      <button class="btn btn-ghost edit-step-btn" data-step="${s.step}" type="button" style="height:36px">Edit</button>
+    </div>`).join('');
+  $('#collapsedSummaries').querySelectorAll('.edit-step-btn').forEach(b=>b.onclick=()=>setStep(b.dataset.step));
+
+  if(step==='results'){
+    renderSummary();
+    moveThumb($('#vseg'),$('#vThumb'),$('#vseg button[aria-pressed=true]'));
+  }
+}
+STEPS.forEach(s=>{
+  const btn=$('#stTab'+s[0].toUpperCase()+s.slice(1));
+  btn.onclick=()=>setStep(s);
+});
+
+/* Step 1: Role */
+function updateJdCounts(){
+  const v=$('#jdInput').value;
+  const words=v.trim()?v.trim().split(/\s+/).length:0;
+  $('#jdCounts').textContent=`${words} words · ${v.length} chars`;
+  $('#jdPost').value=v;
+}
+$('#jdInput').oninput=updateJdCounts;
+$('#useSampleRoleBtn').onclick=()=>{$('#jdInput').value=SAMPLE_JD;updateJdCounts();};
+$('#buildRubricBtn').onclick=async()=>{
+  const jd=$('#jdInput').value.trim();
+  if(!jd)return alert('Paste a job description first.');
+  $('#buildRubricBtn').disabled=true;$('#buildRubricBtn').textContent='Building...';
+  try{
+    const fd=new FormData();fd.append('jd',jd);
+    const res=await fetch('/api/rubric',{method:'POST',body:fd});
+    if(!res.ok)throw new Error(await res.text());
+    rubric=await res.json();balanceWeights();renderRubricStep();setStep('rubric');
+    const b=$('#panelRubric').getBoundingClientRect();ripple(b.left+120,b.top+40,1.2);
+  }catch(e){alert('Could not build rubric: '+String(e.message||e).slice(0,140));}
+  $('#buildRubricBtn').disabled=false;$('#buildRubricBtn').textContent='Build rubric';
+};
+
+/* Step 2: Rubric */
+function balanceWeights(){
+  if(!rubric||!rubric.criteria.length)return;
+  const sum=rubric.criteria.reduce((a,c)=>a+(+c.weight||1),0)||1;
+  let run=0;
+  rubric.criteria.forEach((c,i)=>{
+    if(i===rubric.criteria.length-1)c.weight=Math.max(1,100-run);
+    else{c.weight=Math.max(1,Math.round((c.weight/sum)*100));run+=c.weight;}
+  });
+}
+function updateRubricTotal(){
+  if(!rubric)return;
+  const sum=rubric.criteria.reduce((a,c)=>a+(+c.weight||0),0);
+  const badge=$('#rubricTotalBadge');
+  badge.textContent=`Total: ${sum}`;
+  badge.className='badge '+(sum===100?'badge-ok':'badge-warn');
+}
+function renderRubricStep(){
+  if(!rubric)return;
+  $('#minYearsInput').value=rubric.min_years??0;
+  updateRubricTotal();
+  $('#rubricRows').innerHTML=rubric.criteria.map((c,i)=>`
+    <div class="rubric-item" data-i="${i}">
+      <input type="text" class="rc-name" value="${esc(c.name)}" aria-label="Criterion name">
+      <button type="button" class="btn btn-secondary rc-cat" style="height:40px">${c.category==='must_have'?'Must-have':'Nice-to-have'}</button>
+      <div class="slider-wrap">
+        <div class="slider-head"><span class="meta">Weight</span><span class="slider-bubble rc-wb">${c.weight}</span></div>
+        <input class="pond-range rc-w" type="range" min="1" max="100" value="${c.weight}" style="--pct:${c.weight}%">
+      </div>
+      <button type="button" class="btn btn-icon rc-del" aria-label="Remove criterion" title="Remove">&times;</button>
+    </div>`).join('');
+  $('#rubricRows').querySelectorAll('.rubric-item').forEach(row=>{
+    const i=+row.dataset.i;
+    row.querySelector('.rc-name').oninput=e=>rubric.criteria[i].name=e.target.value;
+    row.querySelector('.rc-cat').onclick=e=>{
+      rubric.criteria[i].category=rubric.criteria[i].category==='must_have'?'nice_to_have':'must_have';
+      e.target.textContent=rubric.criteria[i].category==='must_have'?'Must-have':'Nice-to-have';
+    };
+    row.querySelector('.rc-w').oninput=e=>{
+      const v=+e.target.value;rubric.criteria[i].weight=v;
+      row.querySelector('.rc-wb').textContent=v;
+      e.target.style.setProperty('--pct',v+'%');
+      updateRubricTotal();
+    };
+    row.querySelector('.rc-del').onclick=()=>{
+      if(rubric.criteria.length>1){rubric.criteria.splice(i,1);renderRubricStep();}
+    };
+  });
+}
+$('#minYearsInput').oninput=e=>{if(rubric)rubric.min_years=Math.max(0,+e.target.value||0);};
+$('#balanceWeightsBtn').onclick=()=>{balanceWeights();renderRubricStep();};
+$('#addCritBtn').onclick=()=>{if(!rubric)rubric={title:'Role',seniority:'Mid',min_years:0,criteria:[]};rubric.criteria.push({name:'New criterion',weight:10,category:'must_have',description:''});renderRubricStep();};
+$('#toResumesBtn').onclick=()=>{
+  const sum=rubric?rubric.criteria.reduce((a,c)=>a+(+c.weight||0),0):100;
+  if(sum!==100)balanceWeights();
+  setStep('resumes');
+};
+
+/* Step 3: Resumes */
+const dz=$('#dropZone'),fin=$('#fileInput');
+dz.onclick=()=>fin.click();dz.onkeydown=e=>e.key==='Enter'&&fin.click();
+fin.onchange=()=>addFiles(fin.files);
+['dragover','dragenter'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.add('over');}));
+['dragleave','drop'].forEach(t=>dz.addEventListener(t,e=>{e.preventDefault();dz.classList.remove('over');}));
+dz.addEventListener('drop',e=>{addFiles(e.dataTransfer.files);const b=dz.getBoundingClientRect();ripple(b.left+b.width/2,b.top+b.height/2,1.6);});
+function addFiles(list){
+  files=[...files,...list];renderFileList();
+}
+function renderFileList(){
+  $('#resumeBatchMeta').textContent=`${files.length} file${files.length===1?'':'s'} ready`;
+  $('#screenBtn').textContent=`Screen ${files.length} resume${files.length===1?'':'s'}`;
+  $('#screenBtn').disabled=!files.length||!$('#jdInput').value.trim();
+  const box=$('#fileListBox');
+  if(!files.length){box.classList.add('hide');box.innerHTML='';return;}
+  box.classList.remove('hide');
+  const seen=new Set();
+  box.innerHTML=files.map((f,i)=>{
+    const ext=f.name.split('.').pop().toLowerCase();
+    const okExt=['pdf','docx','txt','zip'].includes(ext);
+    const dup=seen.has(f.name);seen.add(f.name);
+    const badge=!okExt?'<span class="badge badge-warn">Unsupported type</span>':dup?'<span class="badge badge-warn">Duplicate filename</span>':'<span class="badge badge-ok">Readable</span>';
+    return `<div class="file-row"><div><strong>${esc(f.name)}</strong> <span class="meta">${Math.max(1,Math.round(f.size/1024))} KB</span> ${badge}</div>
+      <button class="btn btn-ghost rm-file" data-i="${i}" type="button" style="height:36px">Remove</button></div>`;
+  }).join('');
+  box.querySelectorAll('.rm-file').forEach(b=>b.onclick=()=>{files.splice(+b.dataset.i,1);renderFileList();});
+}
+
+/* Step 4: Screening & Results */
+function addTrailStep(s){
+  const li=document.createElement('li');
+  if((s.title||'').toLowerCase().includes('quota'))li.className='quota';
+  li.innerHTML=`<b>${esc(s.title)}</b><span>${esc(s.detail)}</span>`;
+  $('#trail').prepend(li);
+  if(s.progress!=null){
+    $('#prog').style.width=(s.progress*100)+'%';
+    if(s.progress>0.08&&s.progress<1){
+      const elapsed=(performance.now()-screenStartTs)/1000;
+      $('#etaLabel').textContent=`~${Math.max(1,Math.round((elapsed/s.progress)-elapsed))}s left`;
+    }else if(s.progress>=1){$('#etaLabel').textContent='Done';}
+  }
+}
+
+async function readNdjson(res){
+  const rd=res.body.getReader(),dec=new TextDecoder();let buf='';
+  for(;;){
+    const{done,value}=await rd.read();if(done)break;
+    buf+=dec.decode(value,{stream:true});
+    let i;while((i=buf.indexOf('\n'))>=0){
+      const line=buf.slice(0,i).trim();buf=buf.slice(i+1);if(!line)continue;
+      const m=JSON.parse(line);
+      if(m.type==='session'){sessionId=m.session_id;localStorage.setItem('millpond_sid',sessionId);}
+      else if(m.type==='demo_init'){$('#jdInput').value=m.jd;updateJdCounts();rubric=m.rubric;balanceWeights();renderRubricStep();}
+      else if(m.type==='rubric'){rubric=m.rubric;balanceWeights();renderRubricStep();}
+      else if(m.type==='step'){addTrailStep(m);}
+      else if(m.type==='candidate'){
+        const idx=cands.findIndex(x=>x.file===m.candidate.file);
+        if(idx>=0)cands[idx]=m.candidate;else cands.push(m.candidate);
+        buildChips();flipRender(true);
+        const lr=$('#list').getBoundingClientRect();if(lr.top<innerHeight)ripple(lr.left+80,Math.max(80,lr.top+40),1.0);
+      }else if(m.type==='done'){
+        await refreshSessions();
+        $('#trail').classList.add('hide');$('#toggleTrailBtn').textContent='Show';
+        setStep('results');
+        flipRender(false);
+      }
+    }
+  }
+}
+
+$('#demoHeroBtn').onclick=async()=>{
+  showMainView('workspace');cands=[];cmpFiles.clear();$('#trail').innerHTML='';$('#prog').style.width='0%';screenStartTs=performance.now();
+  $('#trailBox').classList.remove('hide');$('#trail').classList.remove('hide');$('#toggleTrailBtn').textContent='Hide';
+  setStep('results');$('#workspace').scrollIntoView({behavior:'smooth'});
+  try{const res=await fetch('/api/demo',{method:'POST'});if(!res.ok)throw new Error(await res.text());await readNdjson(res);}
+  catch(e){addTrailStep({title:'Demo failed',detail:String(e.message||e).slice(0,180)});}
+};
+
+$('#screenBtn').onclick=async()=>{
+  const jd=$('#jdInput').value.trim();if(!jd||!files.length)return;
+  cands=[];cmpFiles.clear();$('#trail').innerHTML='';$('#prog').style.width='0%';screenStartTs=performance.now();
+  $('#trailBox').classList.remove('hide');$('#trail').classList.remove('hide');$('#toggleTrailBtn').textContent='Hide';
+  setStep('results');
+  const fd=new FormData();fd.append('jd',jd);files.forEach(f=>fd.append('resumes',f));
+  if(rubric)fd.append('rubric',JSON.stringify(rubric));
+  try{const res=await fetch('/api/screen',{method:'POST',body:fd});if(!res.ok)throw new Error(await res.text());await readNdjson(res);}
+  catch(e){addTrailStep({title:'Screening interrupted',detail:String(e.message||e).slice(0,180)});}
+};
+
+/* Results summary, filters, FLIP */
+function renderSummary(){
+  if(!cands.length){$('#summaryText').textContent='No results yet.';return;}
+  const n=cands.length,s=cands.filter(c=>c.verdict==='strong').length,m=cands.filter(c=>c.verdict==='maybe').length,p=cands.filter(c=>c.verdict==='pass').length;
+  const rev=cands.filter(c=>c.needs_human_review).length,dup=cands.filter(c=>c.duplicate_of).length;
+  $('#summaryText').textContent=`${n} screened. ${s} strong, ${m} maybe, ${p} pass. ${rev} need human review. ${dup} duplicate${dup===1?'':'s'} found.`;
+}
+function noticeDays(s){const t=(s||'').toLowerCase();if(!t)return null;if(t.includes('immediate'))return 0;const m=t.match(/(\d+)/);return m?+m[1]:null;}
+function filteredCandidates(){
+  const l=cands.filter(c=>{
+    if(c.score<F.min||c.years_experience<F.exp)return false;
+    if(F.v!=='all'&&c.verdict!==F.v)return false;
+    if(F.q&&!(c.name.toLowerCase().includes(F.q)||c.skills.some(s=>s.toLowerCase().includes(F.q))))return false;
+    if(F.loc&&!(c.location||'').toLowerCase().includes(F.loc))return false;
+    if(F.notice!=='all'){const nd=noticeDays(c.notice_period);if(nd===null)return false;if(F.notice==='immediate'&&nd>0)return false;if(F.notice==='30'&&nd>30)return false;if(F.notice==='60'&&nd>60)return false;}
+    return [...F.skills].every(s=>c.skills.some(k=>k.toLowerCase()===s));
+  });
+  l.sort((a,b)=>F.sort==='score'?b.score-a.score:F.sort==='exp'?b.years_experience-a.years_experience:a.name.localeCompare(b.name));
+  return l;
+}
+function renderActiveFilterChips(){
+  const out=[];
+  if(F.v!=='all')out.push({k:'v',label:'Verdict: '+F.v});
+  if(F.min>0)out.push({k:'min',label:'Min score: '+F.min});
+  if(F.exp>0)out.push({k:'exp',label:'Min yrs: '+F.exp});
+  if(F.q)out.push({k:'q',label:'Search: '+F.q});
+  if(F.loc)out.push({k:'loc',label:'City: '+F.loc});
+  if(F.notice!=='all')out.push({k:'notice',label:'Notice <= '+F.notice});
+  F.skills.forEach(s=>out.push({k:'skill:'+s,label:s}));
+  $('#activeFilterChips').innerHTML=out.map(x=>`<button class="chip" aria-pressed="true" data-clear="${esc(x.k)}" type="button">${esc(x.label)} &times;</button>`).join('');
+  $('#activeFilterChips').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+    const k=b.dataset.clear;
+    if(k==='v'){F.v='all';document.querySelectorAll('#vseg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v==='all'));moveThumb($('#vseg'),$('#vThumb'),$('#vseg button[data-v=all]'));}
+    else if(k==='min'){F.min=0;$('#min').value=0;$('#minv').textContent=0;$('#min').style.setProperty('--pct','0%');}
+    else if(k==='exp'){F.exp=0;$('#exp').value=0;$('#expv').textContent=0;$('#exp').style.setProperty('--pct','0%');}
+    else if(k==='q'){F.q='';$('#q').value='';}
+    else if(k==='loc'){F.loc='';$('#loc').value='';}
+    else if(k==='notice'){F.notice='all';$('#notice').value='all';}
+    else if(k.startsWith('skill:'))F.skills.delete(k.slice(6));
+    buildChips();flipRender(false);
+  });
+}
+function buildChips(){
+  const n={};cands.forEach(c=>c.skills.forEach(s=>{s=s.toLowerCase();n[s]=(n[s]||0)+1;}));
+  $('#chips').innerHTML=Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,14).map(([s,k])=>`<button class="chip" aria-pressed="${F.skills.has(s)}" data-s="${esc(s)}" type="button">${esc(s)} (${k})</button>`).join('');
+  $('#chips').querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const s=b.dataset.s;F.skills.has(s)?F.skills.delete(s):F.skills.add(s);buildChips();flipRender(false);});
+}
+function flipRender(skipFlip){
+  const listEl=$('#list');
+  const firstRects=new Map();
+  if(!reducedMotion&&!skipFlip)listEl.querySelectorAll('.cand-row').forEach(el=>firstRects.set(el.dataset.f,el.getBoundingClientRect()));
+  const l=filteredCandidates();
+  $('#showingCount').textContent=`Showing ${l.length} of ${cands.length}`;
+  $('#expCsv').disabled=!sessionId||!cands.length;$('#expPdf').disabled=!sessionId||!cands.length;
+  renderActiveFilterChips();updateCompareTray();
+
+  listEl.innerHTML=l.length?l.map((c,idx)=>{
+    const dispName=anonymised?`Candidate ${String(idx+1).padStart(2,'0')}`:c.name;
+    const evChips=(c.criteria_scores||[]).filter(cs=>cs.verified&&cs.quote).slice(0,3).map(cs=>`<span class="ev-chip">${esc(cs.criterion)}: ${cs.score}/10</span>`).join('');
+    const flags=[];
+    if(c.needs_human_review)flags.push('<span class="badge badge-warn">Needs review</span>');
+    if(c.duplicate_of)flags.push('<span class="badge badge-warn">Duplicate</span>');
+    if(c.injection_flagged)flags.push('<span class="badge badge-lotus">Injection flagged</span>');
+    if(c.total_criteria&&c.verified_evidence_count===0)flags.push('<span class="badge badge-warn">Unverified</span>');
+    if(c.status&&c.status!=='unreviewed')flags.push(`<span class="badge badge-ok">${esc(c.status)}</span>`);
+    return `<div class="cand-row" data-f="${esc(c.file)}" tabindex="0" role="button" aria-label="View details for ${esc(dispName)}">
+      <div class="rank-num">#${idx+1}</div>
+      <div class="ring ${c.verdict}" style="--p:${c.score}"><span>${c.score}</span></div>
+      <div style="min-width:0"><div class="row" style="gap:6px"><strong style="font-size:16px">${esc(dispName)}</strong>${flags.join('')}</div>
+      <div class="meta" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.reasoning)}</div><div>${evChips}</div></div>
+      <div class="cand-verdict-col"><span class="verdict-pill ${c.verdict}">${c.verdict}</span></div>
+      <label class="chk-label" title="Select to compare" onclick="event.stopPropagation()"><input type="checkbox" class="cmp-chk" data-f="${esc(c.file)}" ${cmpFiles.has(c.file)?'checked':''} aria-label="Compare ${esc(dispName)}"></label>
+    </div>`;
+  }).join(''):`<div style="padding:36px 20px;text-align:center" class="meta">No candidates match these filters. Try resetting filters.</div>`;
+
+  if(!reducedMotion&&!skipFlip&&firstRects.size){
+    listEl.querySelectorAll('.cand-row').forEach(el=>{
+      const prev=firstRects.get(el.dataset.f);if(!prev)return;
+      const dy=prev.top-el.getBoundingClientRect().top;
+      if(Math.abs(dy)>1){el.style.transform=`translateY(${dy}px)`;el.style.transition='none';requestAnimationFrame(()=>{el.style.transition='transform .25s cubic-bezier(.2,.9,.3,1)';el.style.transform='translateY(0)';});}
+    });
+  }
+  listEl.querySelectorAll('.cand-row').forEach(row=>{
+    row.onclick=()=>openDrawer(row.dataset.f);
+    row.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openDrawer(row.dataset.f);}};
+  });
+  listEl.querySelectorAll('.cmp-chk').forEach(ch=>ch.onchange=()=>{
+    if(ch.checked){if(cmpFiles.size>=2){ch.checked=false;return alert('Select at most 2 candidates.');}cmpFiles.add(ch.dataset.f);}
+    else cmpFiles.delete(ch.dataset.f);
+    updateCompareTray();
+  });
+}
+
+/* Detail Drawer */
+function openDrawer(file){
+  const c=cands.find(x=>x.file===file);if(!c)return;
+  activeDrawerFile=file;
+  const idx=filteredCandidates().findIndex(x=>x.file===file);
+  const dispName=anonymised?`Candidate ${String(idx+1).padStart(2,'0')}`:c.name;
+  $('#drawerName').textContent=`${dispName} — ${c.score}/100`;
+  $('#drawerMeta').textContent=`${c.years_experience} yrs${!anonymised&&c.location?' · '+c.location:''}${c.notice_period?' · Notice: '+c.notice_period:''}${c.confidence?' · Confidence: '+c.confidence:''}`;
+  const weightMap={};if(rubric)(rubric.criteria||[]).forEach(r=>weightMap[r.name.toLowerCase()]=r.weight);
+  const crits=(c.criteria_scores||[]).map(cs=>{
+    const w=weightMap[(cs.criterion||'').toLowerCase()];
+    return `<div style="padding:10px 0;border-bottom:1px solid var(--line)">
+      <div class="row" style="justify-content:space-between"><strong>${esc(cs.criterion)} ${w?`<span class="meta">(${w}%)</span>`:''}</strong><span>${cs.score}/10 <span class="badge ${cs.verified?'badge-ok':'badge-warn'}">${cs.verified?'Verified':'Unverified'}</span></span></div>
+      <div class="crit-bar"><i style="width:${cs.score*10}%"></i></div>
+      ${cs.note?`<div class="meta">${esc(cs.note)}</div>`:''}
+      ${cs.verified&&cs.quote?`<blockquote class="crit-quote">"${esc(cs.quote)}"</blockquote>`:''}
+    </div>`;
+  }).join('');
+  const qs=(c.interview_questions||[]).map(q=>`<li>${esc(q)}</li>`).join('');
+  const roleTitle=(rubric&&rubric.title)||'this role';
+  const outreach=`Subject: ${roleTitle} — quick intro?\n\nHi ${c.name},\n\nI reviewed your profile for our ${roleTitle} opening and was impressed by your work in ${(c.matched||[]).slice(0,2).join(' and ')||'backend engineering'}.\n\nWould you be open to a 20-minute chat this week?\n\nBest,\nHiring Team`;
+
+  $('#drawerBody').innerHTML=`
+    <div class="row" style="gap:8px">
+      <button class="btn ${c.status==='shortlisted'?'btn-primary':'btn-secondary'} st-btn" data-st="shortlisted" type="button">Shortlist</button>
+      <button class="btn ${c.status==='starred'?'btn-primary':'btn-secondary'} st-btn" data-st="starred" type="button">Star</button>
+      <button class="btn ${c.status==='rejected'?'btn-primary':'btn-secondary'} st-btn" data-st="rejected" type="button">Reject</button>
+      <button class="btn btn-ghost st-btn" data-st="unreviewed" type="button">Reset</button>
+    </div>
+    <div><h3>Summary</h3><p style="margin:6px 0 0">${esc(c.reasoning)}</p></div>
+    <div><h3>Rubric breakdown</h3>${crits||'<p class="meta">No criteria breakdown.</p>'}</div>
+    <div><h3>Gaps &amp; worth asking about</h3><div class="row" style="gap:6px;margin-top:6px">${(c.missing||[]).map(x=>`<span class="badge badge-lotus">Missing: ${esc(x)}</span>`).join('')}${(c.red_flags||[]).map(x=>`<span class="badge badge-warn">${esc(x)}</span>`).join('')}</div></div>
+    ${qs?`<div><h3>Interview questions</h3><ul style="margin:6px 0 0;padding-left:18px">${qs}</ul></div>`:''}
+    <div><div class="row" style="justify-content:space-between"><h3>Outreach draft</h3><button class="btn btn-secondary" id="copyOutreachBtn" type="button" style="height:36px">Copy email</button></div><textarea rows="5" readonly style="margin-top:6px">${esc(outreach)}</textarea></div>
+    <div><h3>Recruiter notes</h3><textarea id="drawerNotes" rows="3" placeholder="Private notes..." style="margin-top:6px">${esc(c.notes||'')}</textarea></div>`;
+
+  $('#drawerBody').querySelectorAll('.st-btn').forEach(b=>b.onclick=async()=>{await updateCandMeta(file,{status:b.dataset.st});openDrawer(file);});
+  $('#copyOutreachBtn').onclick=e=>{navigator.clipboard.writeText(outreach);e.target.textContent='Copied';};
+  $('#drawerNotes').onblur=e=>updateCandMeta(file,{notes:e.target.value});
+  $('#drawerBackdrop').classList.add('open');$('#drawer').classList.add('open');$('#drawer').setAttribute('aria-hidden','false');$('#drawerClose').focus();
+}
+function closeDrawer(){$('#drawerBackdrop').classList.remove('open');$('#drawer').classList.remove('open');$('#drawer').setAttribute('aria-hidden','true');activeDrawerFile=null;}
+$('#drawerClose').onclick=closeDrawer;$('#drawerBackdrop').onclick=closeDrawer;
+addEventListener('keydown',e=>{if(e.key==='Escape'&&activeDrawerFile)closeDrawer();});
+async function updateCandMeta(file,patch){
+  const c=cands.find(x=>x.file===file);if(!c)return;
+  Object.assign(c,patch);flipRender(false);
+  if(sessionId)await fetch('/api/sessions/'+encodeURIComponent(sessionId)+'/candidates/'+encodeURIComponent(file),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)});
+}
+
+/* Compare tray & modal */
+function updateCompareTray(){
+  const n=cmpFiles.size;$('#compareTray').classList.toggle('open',n>0&&activeStep==='results');
+  $('#trayText').textContent=n===1?'1 selected — pick 1 more':'2 ready to compare';$('#openCompareBtn').disabled=n!==2;
+}
+$('#clearCompareBtn').onclick=()=>{cmpFiles.clear();flipRender(false);};
+$('#openCompareBtn').onclick=()=>{
+  const pair=[...cmpFiles].map(f=>cands.find(c=>c.file===f)).filter(Boolean);if(pair.length!==2)return;
+  const rows=(pair[0].criteria_scores||[]).map((cs,i)=>{const o=(pair[1].criteria_scores||[])[i]||{score:0};return `<tr><td style="padding:8px;border-bottom:1px solid var(--line)"><b>${esc(cs.criterion)}</b></td><td style="padding:8px;border-bottom:1px solid var(--line)">${cs.score}/10</td><td style="padding:8px;border-bottom:1px solid var(--line)">${o.score}/10</td></tr>`;}).join('');
+  $('#cmpModalBody').innerHTML=`<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">${pair.map((c,i)=>`<div class="panel-float" style="padding:14px"><div class="row" style="justify-content:space-between"><strong>${anonymised?'Candidate 0'+(i+1):esc(c.name)}</strong><span class="verdict-pill ${c.verdict}">${c.score}/100</span></div><div class="meta" style="margin:4px 0">${c.years_experience} yrs</div><p style="font-size:13.5px;margin:6px 0 0">${esc(c.reasoning)}</p></div>`).join('')}</div>
+    <table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr><th style="text-align:left;padding:8px;border-bottom:2px solid var(--line)">Criterion</th><th style="text-align:left;padding:8px;border-bottom:2px solid var(--line)">${anonymised?'Candidate 01':esc(pair[0].name)}</th><th style="text-align:left;padding:8px;border-bottom:2px solid var(--line)">${anonymised?'Candidate 02':esc(pair[1].name)}</th></tr></thead><tbody>${rows}</tbody></table>`;
+  $('#cmpModal').classList.remove('hide');
+};
+$('#closeCmpModal').onclick=()=>$('#cmpModal').classList.add('hide');
+
+/* Filter & toolbar listeners */
+$('#q').oninput=e=>{F.q=e.target.value.toLowerCase();flipRender(false);};
+$('#loc').oninput=e=>{F.loc=e.target.value.toLowerCase();flipRender(false);};
+$('#notice').onchange=e=>{F.notice=e.target.value;flipRender(false);};
+$('#sort').onchange=e=>{F.sort=e.target.value;flipRender(false);};
+$('#min').oninput=e=>{F.min=+e.target.value;$('#minv').textContent=F.min;e.target.style.setProperty('--pct',F.min+'%');flipRender(false);};
+$('#exp').oninput=e=>{F.exp=+e.target.value;$('#expv').textContent=F.exp;e.target.style.setProperty('--pct',(F.exp/15)*100+'%');flipRender(false);};
+document.querySelectorAll('#vseg button').forEach(b=>b.onclick=()=>{F.v=b.dataset.v;document.querySelectorAll('#vseg button').forEach(x=>x.setAttribute('aria-pressed',x===b));moveThumb($('#vseg'),$('#vThumb'),b);flipRender(false);});
+$('#resetFiltersBtn').onclick=()=>{
+  F={v:'all',min:0,exp:0,skills:new Set(),sort:'score',q:'',loc:'',notice:'all'};
+  $('#q').value='';$('#loc').value='';$('#notice').value='all';$('#sort').value='score';
+  $('#min').value=0;$('#minv').textContent=0;$('#min').style.setProperty('--pct','0%');
+  $('#exp').value=0;$('#expv').textContent=0;$('#exp').style.setProperty('--pct','0%');
+  document.querySelectorAll('#vseg button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.v==='all'));
+  moveThumb($('#vseg'),$('#vThumb'),$('#vseg button[data-v=all]'));buildChips();flipRender(false);
+};
+$('#toggleMobileFilters').onclick=()=>$('#leftRail').classList.toggle('collapsed-mobile');
+$('#anonSwitch').onclick=()=>{anonymised=!anonymised;$('#anonSwitch').setAttribute('aria-checked',String(anonymised));flipRender(false);};
+$('#anonInfoBtn').onclick=e=>{e.stopPropagation();$('#anonPopover').classList.toggle('hide');};
+document.addEventListener('click',e=>{if(!e.target.closest('.info-wrap'))$('#anonPopover').classList.add('hide');});
+$('#expCsv').onclick=()=>{if(sessionId)location.href='/api/sessions/'+encodeURIComponent(sessionId)+'/export/csv';};
+$('#expPdf').onclick=()=>{if(sessionId)location.href='/api/sessions/'+encodeURIComponent(sessionId)+'/export/pdf';};
+$('#toggleTrailBtn').onclick=()=>{const tr=$('#trail');const h=tr.classList.toggle('hide');$('#toggleTrailBtn').textContent=h?'Show':'Hide';};
+
+/* Sessions */
+async function refreshSessions(){
+  try{
+    const res=await fetch('/api/sessions');if(!res.ok)return;const rows=await res.json();
+    $('#sessionSel').innerHTML='<option value="">Past screenings...</option>'+rows.map(r=>`<option value="${esc(r.id)}" ${r.id===sessionId?'selected':''}>${esc(r.title)} (${r.candidate_count})</option>`).join('');
+  }catch(_){}
+}
+$('#sessionSel').onchange=async e=>{
+  const sid=e.target.value;if(!sid)return;sessionId=sid;localStorage.setItem('millpond_sid',sid);cmpFiles.clear();
+  const res=await fetch('/api/sessions/'+encodeURIComponent(sid));if(!res.ok)return;const s=await res.json();
+  if(s.jd){$('#jdInput').value=s.jd;updateJdCounts();}
+  if(s.rubric){rubric=s.rubric;balanceWeights();renderRubricStep();}
+  cands=s.candidates||[];buildChips();setStep('results');flipRender(false);
+};
+
+/* Job Posting */
+$('#useSamplePostBtn').onclick=()=>$('#jdPost').value=SAMPLE_JD;
+$('#genPostBtn').onclick=async()=>{
+  const jd=$('#jdPost').value.trim();if(!jd)return alert('Paste a job description first.');
+  $('#genPostBtn').disabled=true;$('#genPostBtn').textContent='Writing...';
+  $('#postingOut').classList.remove('hide');$('#postingOut').innerHTML='<div class="panel-float meta">Drafting posting and ranking platforms...</div>';
+  try{
+    const body=new URLSearchParams({jd:jd.replace(/\r\n/g,'\n')});if(rubric)body.append('rubric',JSON.stringify(rubric));
+    const res=await fetch('/api/posting',{method:'POST',body});if(!res.ok)throw new Error(await res.text());
+    const p=await res.json();
+    const postText=`${p.title}\n${p.salary_range||''}\n\n${p.summary}\n\nWhat you'll do\n${p.responsibilities.map(x=>'- '+x).join('\n')}\n\nWhat you bring\n${p.requirements.map(x=>'- '+x).join('\n')}\n\nNice to have\n${p.nice_to_have.map(x=>'- '+x).join('\n')}\n\nWhat we offer\n${p.benefits.map(x=>'- '+x).join('\n')}`;
+    $('#postingOut').innerHTML=`
+      <div class="panel-float"><div class="row" style="justify-content:space-between;margin-bottom:10px"><h3>Editable job posting</h3><button class="btn btn-primary" id="copyPostBtn" type="button" style="height:38px">Copy posting</button></div><textarea id="editablePostArea" rows="16">${esc(postText)}</textarea></div>
+      <div class="panel-float"><h3>Posting quality</h3><div class="row" style="margin:10px 0;gap:8px"><span class="badge badge-ok">Clarity: ${p.clarity_score??85}/100</span><span class="badge badge-ok">Rubric coverage: ${p.keyword_coverage??100}%</span></div>
+        <div class="meta" style="margin-bottom:10px">${(p.inclusive_language_notes||[]).map(x=>esc(x)).join(' ')}</div>
+        ${(p.suggested_fixes||[]).length?`<ul style="margin:0 0 14px;padding-left:18px;font-size:13.5px">${p.suggested_fixes.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+        <h3 style="margin-top:14px">Where to publish</h3>
+        ${(p.platforms||[]).sort((a,b)=>b.fit-a.fit).map((x,i)=>`<div class="plat-row"><div class="row" style="justify-content:space-between"><b>${esc(x.name)}</b><span>${x.fit}%</span></div><div class="plat-bar"><i style="width:${x.fit}%"></i></div><div class="meta">${esc(x.why)}</div>${x.tailored_copy?`<details style="margin-top:6px"><summary class="meta" style="cursor:pointer;font-weight:600">Platform rewrite</summary><p style="font-size:13.5px;margin:6px 0">${esc(x.tailored_copy)}</p><button class="btn btn-secondary copy-plat" data-i="${i}" type="button" style="height:36px">Copy blurb</button></details>`:''}</div>`).join('')}
+      </div>`;
+    $('#copyPostBtn').onclick=e=>{navigator.clipboard.writeText($('#editablePostArea').value);e.target.textContent='Copied';};
+    $('#postingOut').querySelectorAll('.copy-plat').forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(p.platforms[+b.dataset.i].tailored_copy||'');b.textContent='Copied';});
+  }catch(e){$('#postingOut').innerHTML='<div class="panel-float meta">Could not write posting. Check server log and Groq key.</div>';}
+  $('#genPostBtn').disabled=false;$('#genPostBtn').textContent='Write job posting';
+};
+
+refreshSessions();
+setStep('role');
 </script>
 </body>
 </html>
