@@ -133,15 +133,19 @@ def detect_duplicates(
 
             other_shingles = shingle_cache.get(other["file"], set())
             jaccard = 0.0
+            overlap = 0.0
             if base_shingles and other_shingles:
                 inter = len(base_shingles & other_shingles)
                 union = len(base_shingles | other_shingles)
+                min_len = min(len(base_shingles), len(other_shingles))
                 jaccard = inter / union if union else 0.0
+                overlap = inter / min_len if min_len else 0.0
 
-            if email_match or jaccard >= 0.45:
+            sim = max(jaccard, overlap)
+            if email_match or sim >= 0.50:
                 other["duplicate_of"] = base["name"]
                 other["needs_human_review"] = True
-                flag = f"Possible duplicate of {base['name']} ({'same email' if email_match else f'{int(jaccard*100)}% text overlap'})"
+                flag = f"Possible duplicate of {base['name']} ({'same email' if email_match else f'{int(sim*100)}% text overlap'})"
                 flags = list(other.get("red_flags") or [])
                 if flag not in flags:
                     flags.append(flag)

@@ -18,7 +18,7 @@ def _parse_pdf(data: bytes) -> Dict[str, Any]:
         reader = PdfReader(io.BytesIO(data))
         pages_text = [(p.extract_text() or "") for p in reader.pages]
         text = "\n".join(pages_text).strip()
-        if len(reader.pages) > 0 and len(text) < 40:
+        if len(text) < 40:
             return {
                 "text": text,
                 "scanned": True,
