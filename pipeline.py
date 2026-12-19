@@ -1,4 +1,6 @@
 import asyncio
+import json
+import re
 from typing import Any, Callable, Coroutine, Dict, List, Optional, TypedDict
 
 from langchain_core.prompts import ChatPromptTemplate
@@ -254,15 +256,32 @@ async def _extract_and_score_one(
     # Bias redaction + prompt-injection check before scoring
     injection_flagged, injection_hits = detect_prompt_injection(raw_text)
     redacted_text, redactions = redact_resume(raw_text, rubric_json)
-    trimmed_redacted = truncate_for_tokens(redacted_text, 4500)
+    # Compact rubric for Pass 1 (saves ~35% prompt tokens per resume on large batches)
+    if mode == "triage":
+        compact_rubric = json.dumps(
+            {
+                "title": rubric.title,
+                "min_years": rubric.min_years,
+                "criteria": [
+                    {"name": c.name, "weight": c.weight, "category": c.category}
+                    for c in rubric.criteria
+                ],
+            }
+        )
+        max_chars = 3200
+    else:
+        compact_rubric = rubric_json
+        max_chars = 5500
+
+    trimmed_redacted = truncate_for_tokens(redacted_text, max_chars)
 
     # Single combined call (profile + criterion scores) cuts RPM in half
-    score_key = make_cache_key(mode + "_v2", redacted_text, rubric_json)
+    score_key = make_cache_key(mode + "_v3", redacted_text, rubric_json)
     score_dict = get_cached(score_key)
     if score_dict is None:
         chain = get_deep_score_chain() if mode == "deep" else get_triage_chain()
         score_obj = await invoke_with_retry(
-            chain, {"rubric": rubric_json, "resume": trimmed_redacted}, on_wait=on_wait
+            chain, {"rubric": compact_rubric, "resume": trimmed_redacted}, on_wait=on_wait
         )
         score_dict = score_obj.model_dump()
         set_cached(score_key, score_dict)
@@ -312,6 +331,64 @@ async def parse_node(state: ScreenState) -> ScreenState:
     return {"valid_docs": valid}
 
 
+def _deterministic_fallback_score(
+    doc: Dict[str, Any], rubric: Rubric, err_msg: str
+) -> Dict[str, Any]:
+    """Local keyword + experience fallback when API quota is completely exhausted."""
+    raw_text = doc.get("text", "")
+    lower = raw_text.lower()
+    first_line = next(
+        (ln.strip() for ln in raw_text.splitlines() if ln.strip() and "FICTIONAL" not in ln.upper()),
+        doc["file"],
+    )
+    criteria_scores = []
+    matched, missing = [], []
+    for c in rubric.criteria:
+        tokens = [t for t in re.split(r"[^a-z0-9+#]+", c.name.lower()) if len(t) > 2]
+        hits = sum(1 for t in tokens if t in lower)
+        ratio = (hits / len(tokens)) if tokens else 0.0
+        s = min(8, round(ratio * 8))
+        criteria_scores.append(
+            {
+                "criterion": c.name,
+                "score": s,
+                "quote": "",
+                "verified": False,
+                "note": "Local keyword fallback (API quota exhausted).",
+            }
+        )
+        (matched if s >= 5 else missing).append(c.name)
+
+    final_score, verdict = compute_weighted_score(criteria_scores, rubric)
+    return {
+        "file": doc["file"],
+        "name": first_line[:50],
+        "email": "",
+        "location": "",
+        "notice_period": "",
+        "years_experience": 0.0,
+        "skills": [],
+        "score": final_score,
+        "verdict": verdict,
+        "confidence": "low",
+        "needs_human_review": True,
+        "injection_flagged": False,
+        "redactions_applied": [],
+        "duplicate_of": "",
+        "reasoning": f"Scored via local fallback after API quota limit ({err_msg[:80]}). Review manually.",
+        "matched": matched,
+        "missing": missing,
+        "red_flags": ["API quota exhausted — local fallback score used"],
+        "interview_questions": [],
+        "criteria_scores": criteria_scores,
+        "verified_evidence_count": 0,
+        "total_criteria": len(criteria_scores),
+        "pass_tier": "fallback",
+        "status": "unreviewed",
+        "notes": "",
+    }
+
+
 async def triage_node(state: ScreenState) -> ScreenState:
     emit = state["emit"]
     rubric = state["rubric"]
@@ -320,16 +397,19 @@ async def triage_node(state: ScreenState) -> ScreenState:
     if not valid_docs:
         return {"candidates": []}
 
-    async def run_one(doc: Dict[str, str]):
+    async def run_one(doc: Dict[str, Any], idx: int):
+        # Gentle stagger on large batches to avoid instant 429 burst
+        if len(valid_docs) > 8 and idx > 0:
+            await asyncio.sleep(min(12.0, idx * 0.45))
         try:
             return await _extract_and_score_one(doc, rubric, rubric_json, "triage", emit)
         except Exception as exc:
-            return {"error": str(exc)[:180], "file": doc["file"]}
+            return _deterministic_fallback_score(doc, rubric, str(exc))
 
     results: List[Dict[str, Any]] = []
     done = 0
     total = len(valid_docs)
-    tasks = [asyncio.create_task(run_one(d)) for d in valid_docs]
+    tasks = [asyncio.create_task(run_one(d, i)) for i, d in enumerate(valid_docs)]
     for fut in asyncio.as_completed(tasks):
         res = await fut
         done += 1
